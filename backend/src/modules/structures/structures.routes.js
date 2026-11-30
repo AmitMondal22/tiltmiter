@@ -4,21 +4,24 @@ import { authenticate } from '../../middleware/authMiddleware.js';
 import { tenantScopeGuard } from '../../middleware/tenantScopeMiddleware.js';
 import { invalidateDevicesCache } from '../devices/devices.routes.js';
 
+function isStructureInOrg(structure, userOrgId) {
+  if (!structure || !userOrgId) return false;
+  const target = String(userOrgId);
+  if (structure.organizationId && String(structure.organizationId) === target) return true;
+  if (structure.Site?.organizationId && String(structure.Site.organizationId) === target) return true;
+  if (structure.Site?.Project?.organizationId && String(structure.Site.Project.organizationId) === target) return true;
+  return false;
+}
+
 export async function structuresRoutes(fastify) {
   // Query structures / assets scoped by organization
   fastify.get('/api/structures', { preHandler: [authenticate(fastify), tenantScopeGuard()] }, async (req, reply) => {
     try {
-      const where = {};
-      if (req.user.role !== 'SUPER_ADMIN') {
-        if (req.user.organizationId) {
-          where.organizationId = req.user.organizationId;
-        } else {
-          return reply.send({ statusCode: 200, structures: [] });
-        }
+      if (req.user.role !== 'SUPER_ADMIN' && !req.user.organizationId) {
+        return reply.send({ statusCode: 200, structures: [] });
       }
 
-      const structures = await Structure.findAll({
-        where,
+      const allStructures = await Structure.findAll({
         include: [
           {
             model: Site,
@@ -28,7 +31,12 @@ export async function structuresRoutes(fastify) {
         ],
         order: [['createdAt', 'DESC']],
       });
-      return reply.send({ statusCode: 200, structures: structures || [] });
+
+      const structures = req.user.role === 'SUPER_ADMIN'
+        ? (allStructures || [])
+        : (allStructures || []).filter(st => isStructureInOrg(st, req.user.organizationId));
+
+      return reply.send({ statusCode: 200, structures });
     } catch (err) {
       return reply.send({ statusCode: 200, structures: [] });
     }
@@ -68,6 +76,9 @@ export async function structuresRoutes(fastify) {
       if (!structure) {
         return reply.status(404).send({ statusCode: 404, error: 'Not Found', message: 'Structure not found' });
       }
+      if (req.user.role !== 'SUPER_ADMIN' && !isStructureInOrg(structure, req.user.organizationId)) {
+        return reply.status(403).send({ statusCode: 403, error: 'Forbidden', message: 'Access denied for this organization.' });
+      }
       return reply.send({ statusCode: 200, structure });
     } catch (err) {
       return reply.status(400).send({ statusCode: 400, error: 'Bad Request', message: err.message });
@@ -91,7 +102,13 @@ export async function structuresRoutes(fastify) {
             .map(pt => ({ lat: parseFloat(pt?.lat), lng: parseFloat(pt?.lng) }))
             .filter(pt => Number.isFinite(pt.lat) && Number.isFinite(pt.lng))
         : [];
-      const targetOrgId = req.user.role === 'ORG_ADMIN' ? req.user.organizationId : (organizationId || req.user.organizationId || 1);
+
+      const siteObj = siteId ? await Site.findByPk(siteId).catch(() => null) : null;
+      const resolvedProjectId = projectId || siteObj?.projectId || 1;
+      const projectObj = resolvedProjectId ? await Project.findByPk(resolvedProjectId).catch(() => null) : null;
+      const targetOrgId = req.user.role === 'ORG_ADMIN'
+        ? req.user.organizationId
+        : (organizationId || siteObj?.organizationId || projectObj?.organizationId || req.user.organizationId || 1);
 
       // Backend generates sequential numeric Asset / Structure ID (e.g. 1001, 1002, ...)
       let nextNumericId = '1001';
@@ -113,7 +130,7 @@ export async function structuresRoutes(fastify) {
         id: nextNumericId,
         code: nextNumericId,
         siteId: siteId || null,
-        projectId: projectId || 1,
+        projectId: resolvedProjectId,
         organizationId: targetOrgId,
         name: name || `Asset ${nextNumericId}`,
         type: type || 'Mountain Slope',
@@ -140,12 +157,14 @@ export async function structuresRoutes(fastify) {
   fastify.put('/api/structures/:id', { preHandler: [authenticate(fastify), tenantScopeGuard()] }, async (req, reply) => {
     try {
       const { id } = req.params;
-      const structure = await Structure.findByPk(id);
+      const structure = await Structure.findByPk(id, {
+        include: [{ model: Site, include: [Project] }]
+      });
       if (!structure) return reply.status(404).send({ statusCode: 404, error: 'Not Found', message: 'Structure not found' });
 
       if (req.user.role !== 'SUPER_ADMIN') {
         if (req.user.role === 'ORG_ADMIN') {
-          if (structure.organizationId !== req.user.organizationId) {
+          if (!isStructureInOrg(structure, req.user.organizationId)) {
             return reply.status(403).send({
               statusCode: 403,
               error: 'Forbidden',
@@ -191,12 +210,14 @@ export async function structuresRoutes(fastify) {
   fastify.put('/api/structures/:id/polygon', { preHandler: [authenticate(fastify), tenantScopeGuard()] }, async (req, reply) => {
     try {
       const { id } = req.params;
-      const structure = await Structure.findByPk(id);
+      const structure = await Structure.findByPk(id, {
+        include: [{ model: Site, include: [Project] }]
+      });
       if (!structure) return reply.status(404).send({ statusCode: 404, error: 'Not Found', message: 'Structure not found' });
 
       if (req.user.role !== 'SUPER_ADMIN') {
         if (req.user.role === 'ORG_ADMIN') {
-          if (structure.organizationId !== req.user.organizationId) {
+          if (!isStructureInOrg(structure, req.user.organizationId)) {
             return reply.status(403).send({ statusCode: 403, error: 'Forbidden', message: 'Cannot modify structures belonging to other organizations.' });
           }
         } else {
@@ -233,12 +254,14 @@ export async function structuresRoutes(fastify) {
   fastify.delete('/api/structures/:id', { preHandler: [authenticate(fastify), tenantScopeGuard()] }, async (req, reply) => {
     try {
       const { id } = req.params;
-      const structure = await Structure.findByPk(id);
+      const structure = await Structure.findByPk(id, {
+        include: [{ model: Site, include: [Project] }]
+      });
       if (!structure) return reply.status(404).send({ statusCode: 404, error: 'Not Found', message: 'Structure not found' });
 
       if (req.user.role !== 'SUPER_ADMIN') {
         if (req.user.role === 'ORG_ADMIN') {
-          if (structure.organizationId !== req.user.organizationId) {
+          if (!isStructureInOrg(structure, req.user.organizationId)) {
             return reply.status(403).send({
               statusCode: 403,
               error: 'Forbidden',

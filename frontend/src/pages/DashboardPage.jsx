@@ -1733,6 +1733,7 @@ import RecentEventsWidget from '../components/RecentEventsWidget';
 import LocationMapView from '../components/LocationMapView';
 import MapSidebar from '../components/MapSidebar';
 import { MapSkeleton } from '../components/SkeletonLoader';
+import { getBoundsCoordsFromFeatures } from '../utils/kmlParser';
 
 // Helper to format device uptime from milliseconds into a human-readable duration
 function formatUptime(ms) {
@@ -2181,9 +2182,46 @@ export default function DashboardPage({ devices = [], currentDevice, onSelectDev
   const [projectsList, setProjectsList] = useState([]);
   const [alarmsList, setAlarmsList] = useState([]);
 
-  // ---------- Map sidebar (Tools + Layers visibility) ----------
+  // ---------- Map sidebar (Tools + Layers visibility + Uploaded GIS Plots) ----------
   const [mapInstance, setMapInstance] = useState(null);
   const [activeTool, setActiveTool] = useState('select');
+  const [uploadedGisLayers, setUploadedGisLayers] = useState(() => {
+    try {
+      const saved = localStorage.getItem('inclinox_dashboard_gis_layers_v1');
+      if (saved) return JSON.parse(saved);
+    } catch (_) {}
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('inclinox_dashboard_gis_layers_v1', JSON.stringify(uploadedGisLayers));
+    } catch (_) {}
+  }, [uploadedGisLayers]);
+
+  const zoomToUploadedLayer = (layer) => {
+    const coords = getBoundsCoordsFromFeatures(layer?.featureCollection?.features || []);
+    if (!coords.length || !mapInstance) return;
+    const lngs = coords.map(c => c[0]);
+    const lats = coords.map(c => c[1]);
+    mapInstance.fitBounds(
+      [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
+      { padding: 80, maxZoom: 17.5, duration: 800 }
+    );
+  };
+
+  const handleAddUploadedLayer = (layer) => {
+    setUploadedGisLayers(prev => [layer, ...prev]);
+    zoomToUploadedLayer(layer);
+  };
+
+  const handleToggleUploadedLayer = (layerId) => {
+    setUploadedGisLayers(prev => prev.map(l => (l.id === layerId ? { ...l, visible: !l.visible } : l)));
+  };
+
+  const handleRemoveUploadedLayer = (layerId) => {
+    setUploadedGisLayers(prev => prev.filter(l => l.id !== layerId));
+  };
 
   // Anything not listed here defaults to ON
   const [layerVisible, setLayerVisible] = useState({
@@ -3016,6 +3054,11 @@ export default function DashboardPage({ devices = [], currentDevice, onSelectDev
           activeTool={activeTool}
           onToolChange={setActiveTool}
           onAction={handleMapAction}
+          uploadedLayers={uploadedGisLayers}
+          onAddUploadedLayer={handleAddUploadedLayer}
+          onToggleUploadedLayer={handleToggleUploadedLayer}
+          onRemoveUploadedLayer={handleRemoveUploadedLayer}
+          onZoomUploadedLayer={zoomToUploadedLayer}
         />
 
         {loading && sitesList.length === 0 && deviceList.length === 0 ? (
@@ -3037,6 +3080,7 @@ export default function DashboardPage({ devices = [], currentDevice, onSelectDev
             onMapReady={setMapInstance}
             activeTool={activeTool}
             onActiveToolChange={setActiveTool}
+            uploadedLayers={uploadedGisLayers}
             layerVisibility={{
               overlays: isOn('overlays'),
               isolines: isOn('isolines'),

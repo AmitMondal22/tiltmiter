@@ -16,6 +16,7 @@ import { getSiteStructures, getSiteDevices, isDeviceInSite } from '../utils/site
 import { formatHHMM, formatFullDateTime } from '../utils/dateHelper';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import UnifiedTelemetryChart from './UnifiedTelemetryChart';
+import MultiDeviceAreaInspector from './MultiDeviceAreaInspector';
 
 // Free, open map styles requiring NO API Key
 const MAP_STYLES = {
@@ -297,12 +298,14 @@ export default function LocationMapView({
   onActiveToolChange = null,
   layerVisibility = null,
   hideLeftZoomStack = false,
+  uploadedLayers = [],
 }) {
   const navigate = useNavigate();
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const searchInputRef = useRef(null);
   const markersRef = useRef([]);
+  const uploadedPinMarkersRef = useRef([]);
   const popupRef = useRef(null);
   const initialBoundsFittedRef = useRef(false);
   const lastFittedKeyRef = useRef('');
@@ -310,11 +313,33 @@ export default function LocationMapView({
   // Interactive MapSidebar tool states (measure, rect, polygon)
   const [measurePoints, setMeasurePoints] = useState([]);
   const [rectDragBox, setRectDragBox] = useState(null);
+  const [savedRectGeoBounds, setSavedRectGeoBounds] = useState(null);
   const [rectMatchedDevices, setRectMatchedDevices] = useState([]);
   const [toolPolygonPoints, setToolPolygonPoints] = useState([]);
   const [toolPolygonMatchedDevices, setToolPolygonMatchedDevices] = useState([]);
+  const [areaSelectionSource, setAreaSelectionSource] = useState(null); // 'rect' | 'polygon' | null
   const [toolSvgTick, setToolSvgTick] = useState(0);
   const [locateNotice, setLocateNotice] = useState('');
+  const [selectedUploadedFeature, setSelectedUploadedFeature] = useState(null);
+
+  const areaSelectedDevices = useMemo(() => {
+    if (areaSelectionSource === 'rect') return rectMatchedDevices;
+    if (areaSelectionSource === 'polygon') return toolPolygonMatchedDevices;
+    return rectMatchedDevices.length > 0 ? rectMatchedDevices : toolPolygonMatchedDevices;
+  }, [areaSelectionSource, rectMatchedDevices, toolPolygonMatchedDevices]);
+
+  const areaSelectedIds = useMemo(
+    () => new Set(areaSelectedDevices.map(d => String(d.id || d.deviceId))),
+    [areaSelectedDevices]
+  );
+
+  const clearAreaSelection = () => {
+    setRectMatchedDevices([]);
+    setSavedRectGeoBounds(null);
+    setToolPolygonPoints([]);
+    setToolPolygonMatchedDevices([]);
+    setAreaSelectionSource(null);
+  };
 
   // States
   const [selectedSiteId, setSelectedSiteId] = useState(initialSelectedSiteId || 'ALL');
@@ -341,14 +366,14 @@ export default function LocationMapView({
   const [alertRulesList, setAlertRulesList] = useState([]);
 
   useEffect(() => {
-    if (!selectedDevice || alertRulesList.length > 0) return;
+    if ((!selectedDevice && areaSelectedDevices.length === 0) || alertRulesList.length > 0) return;
     getAlertRules()
       .then((res) => {
         const list = res?.rules || (Array.isArray(res) ? res : []);
         setAlertRulesList(list);
       })
       .catch(() => {});
-  }, [selectedDevice]);
+  }, [selectedDevice, areaSelectedDevices.length]);
 
   // Fetch last 24h Tilt X / Y telemetry whenever a device is selected in the Sensor Node Inspector
   useEffect(() => {
@@ -725,9 +750,12 @@ export default function LocationMapView({
 
     const bumpToolOverlay = () => setToolSvgTick(t => t + 1);
     map.on('move', bumpToolOverlay);
+    map.on('zoom', bumpToolOverlay);
     map.on('resize', bumpToolOverlay);
 
     return () => {
+      uploadedPinMarkersRef.current.forEach(m => m.remove());
+      uploadedPinMarkersRef.current = [];
       if (onMapReady) onMapReady(null);
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
@@ -766,6 +794,55 @@ export default function LocationMapView({
       } catch (e) {}
     }
   }, [layerVisibility]);
+
+  // 6c. Render uploaded KML / GeoJSON / GPX / CSV teardrop pins on the map
+  const visibleUploadedFeatures = useMemo(() => {
+    return (uploadedLayers || [])
+      .filter(l => l && l.visible !== false)
+      .flatMap(l =>
+        (l.featureCollection?.features || []).map(f => ({
+          ...f,
+          properties: {
+            ...f.properties,
+            layerName: l.documentName || l.fileName,
+            layerFormat: l.format || 'KML',
+          },
+        }))
+      );
+  }, [uploadedLayers]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    uploadedPinMarkersRef.current.forEach(m => m.remove());
+    uploadedPinMarkersRef.current = [];
+    if (!map) return;
+
+    visibleUploadedFeatures
+      .filter(f => f.geometry?.type === 'Point')
+      .slice(0, 500)
+      .forEach(feat => {
+        const [lng, lat] = feat.geometry.coordinates;
+        if (typeof lng !== 'number' || typeof lat !== 'number') return;
+        const color = feat.properties?.color || '#4f7df3';
+        const el = document.createElement('div');
+        el.className = 'uploaded-gis-pin cursor-pointer select-none';
+        el.title = feat.properties?.name || 'Plotted Point';
+        el.innerHTML = `
+          <svg width="28" height="38" viewBox="0 0 28 38" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0 2px 3px rgba(0,0,0,0.45)); display: block;">
+            <path d="M14 1.5C7.1 1.5 1.5 7.1 1.5 14C1.5 23.1 14 36.5 14 36.5C14 36.5 26.5 23.1 26.5 14C26.5 7.1 20.9 1.5 14 1.5Z" fill="${color}" stroke="#1e293b" stroke-width="1.8" stroke-linejoin="round"/>
+            <circle cx="14" cy="13.5" r="3.6" fill="#0f172a"/>
+          </svg>
+        `;
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          setSelectedUploadedFeature(feat);
+        });
+        const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+          .setLngLat([lng, lat])
+          .addTo(map);
+        uploadedPinMarkersRef.current.push(marker);
+      });
+  }, [visibleUploadedFeatures]);
 
   // 2. Handle Map Style Change (skip initial mount since Map constructor already sets initial style)
   const isInitialMapTypeRef = useRef(true);
@@ -1015,12 +1092,18 @@ export default function LocationMapView({
         if (maxX - minX > 6 && maxY - minY > 6) {
           const sw = map.unproject([minX, maxY]);
           const ne = map.unproject([maxX, minY]);
+          setSavedRectGeoBounds({ sw: [sw.lng, sw.lat], ne: [ne.lng, ne.lat] });
           const hits = filteredDevices.filter(dev => {
             const [lng, lat] = getDeviceCoordinates(dev);
             return lng >= sw.lng && lng <= ne.lng && lat >= sw.lat && lat <= ne.lat;
           });
+          setAreaSelectionSource('rect');
           setRectMatchedDevices(hits);
-          if (hits.length === 1) setSelectedDevice(hits[0]);
+          if (hits.length === 1) {
+            setSelectedDevice(hits[0]);
+          } else if (hits.length > 1) {
+            setSelectedDevice(null);
+          }
         }
       };
 
@@ -1056,7 +1139,13 @@ export default function LocationMapView({
                 }
                 return inPoly;
               });
+              setAreaSelectionSource('polygon');
               setToolPolygonMatchedDevices(inside);
+              if (inside.length === 1) {
+                setSelectedDevice(inside[0]);
+              } else if (inside.length > 1) {
+                setSelectedDevice(null);
+              }
             }
             return next;
           });
@@ -1671,6 +1760,7 @@ export default function LocationMapView({
 
       const isMoved = Boolean(pendingMoves[dev.id]);
       const isEditingTarget = activeDragDevice && String(activeDragDevice.id) === String(dev.id);
+      const isAreaSelected = areaSelectedIds.has(String(dev.id || dev.deviceId));
       const isAlertDev = isDeviceInAlert(dev);
 
       // Custom Fixed Pin Marker
@@ -1681,11 +1771,16 @@ export default function LocationMapView({
       el.style.cursor = dragMode ? 'grab' : 'pointer';
       if (pointOnlyMarkers) {
         const badgeColor = isMoved ? '#2563eb' : (isEditingTarget ? '#4f46e5' : (isAlertDev ? '#ef4444' : '#059669'));
-        const ringColor = isEditingTarget ? 'rgba(79, 70, 229, 0.30)' : (isAlertDev ? 'rgba(239, 68, 68, 0.30)' : 'rgba(16, 185, 129, 0.25)');
+        const ringColor = isAreaSelected
+          ? 'rgba(56, 189, 248, 0.45)'
+          : (isEditingTarget ? 'rgba(79, 70, 229, 0.30)' : (isAlertDev ? 'rgba(239, 68, 68, 0.30)' : 'rgba(16, 185, 129, 0.25)'));
+        const outerShadow = isAreaSelected
+          ? '0 0 0 3px #38bdf8, 0 0 12px rgba(56,189,248,0.85)'
+          : '0 2px 8px rgba(0,0,0,0.45)';
         el.title = `${dev.name || dev.id} (Tiltmeter - ${isAlertDev ? 'ALERT' : 'NORMAL'}) - Click for details`;
         el.innerHTML = `
-          <div style="display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 9px; background: ${ringColor}; pointer-events: auto;">
-            <div style="width: 22px; height: 22px; border-radius: 7px; background: ${badgeColor}; border: 2px solid #ffffff; box-shadow: 0 2px 8px rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center;">
+          <div style="display: flex; align-items: center; justify-content: center; width: ${isAreaSelected ? '32px' : '28px'}; height: ${isAreaSelected ? '32px' : '28px'}; border-radius: 10px; background: ${ringColor}; pointer-events: auto;">
+            <div style="width: 22px; height: 22px; border-radius: 7px; background: ${badgeColor}; border: 2px solid ${isAreaSelected ? '#e0f2fe' : '#ffffff'}; box-shadow: ${outerShadow}; display: flex; align-items: center; justify-content: center;">
               ${tiltmeterIconSvg}
             </div>
           </div>
@@ -1712,6 +1807,7 @@ export default function LocationMapView({
           setSelectedDragDevice(dev);
           setSelectedDevice(null);
         } else {
+          clearAreaSelection();
           setSelectedDevice(dev);
           map.flyTo({ center: [lng, lat], zoom: 16.5, pitch: is3D ? 55 : 0, duration: 1000 });
         }
@@ -1778,7 +1874,7 @@ export default function LocationMapView({
         lastFittedKeyRef.current = fitKey;
       } catch (e) {}
     }
-  }, [filteredSites, filteredDevices, structures, dragMode, pendingMoves, editingDevice, selectedDragDevice, pointOnlyMarkers]);
+  }, [filteredSites, filteredDevices, structures, dragMode, pendingMoves, editingDevice, selectedDragDevice, pointOnlyMarkers, areaSelectedIds]);
 
   // Handle Site Selection
   const handleSiteSelect = (siteId) => {
@@ -2200,12 +2296,86 @@ export default function LocationMapView({
           />
         )}
 
-        {(measurePoints.length > 0 || toolPolygonPoints.length > 0) && mapInstanceRef.current && (() => {
+        {(measurePoints.length > 0 || toolPolygonPoints.length > 0 || savedRectGeoBounds || visibleUploadedFeatures.length > 0) && mapInstanceRef.current && (() => {
           const map = mapInstanceRef.current;
           const mPts = measurePoints.map(p => map.project(p));
           const pPts = toolPolygonPoints.map(p => map.project(p));
+          let savedRectPtsStr = '';
+          if (savedRectGeoBounds) {
+            const { sw, ne } = savedRectGeoBounds;
+            const corners = [
+              map.project([sw[0], sw[1]]),
+              map.project([ne[0], sw[1]]),
+              map.project([ne[0], ne[1]]),
+              map.project([sw[0], ne[1]]),
+            ];
+            savedRectPtsStr = corners.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+          }
+          const upPolys = visibleUploadedFeatures
+            .filter(f => f.geometry?.type === 'Polygon' && Array.isArray(f.geometry.coordinates?.[0]))
+            .map((f, idx) => ({
+              key: f.properties?.__fid || `up-poly-${idx}`,
+              pointsStr: f.geometry.coordinates[0].map(c => {
+                const pt = map.project([c[0], c[1]]);
+                return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+              }).join(' '),
+              fill: f.properties?.polyColor || '#22c55e',
+              fillOpacity: f.properties?.polyOpacity ?? 0.28,
+              stroke: f.properties?.lineColor || '#15803d',
+              strokeWidth: f.properties?.lineWidth || 3,
+              feature: f,
+            }));
+          const upLines = visibleUploadedFeatures
+            .filter(f => f.geometry?.type === 'LineString' && Array.isArray(f.geometry.coordinates))
+            .map((f, idx) => ({
+              key: f.properties?.__fid || `up-line-${idx}`,
+              pointsStr: f.geometry.coordinates.map(c => {
+                const pt = map.project([c[0], c[1]]);
+                return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+              }).join(' '),
+              stroke: f.properties?.lineColor || '#0b66e4',
+              strokeWidth: f.properties?.lineWidth || 4,
+              feature: f,
+            }));
+
           return (
             <svg key={toolSvgTick} className="absolute inset-0 w-full h-full pointer-events-none z-[2]">
+              {upPolys.map(poly => (
+                <polygon
+                  key={poly.key}
+                  points={poly.pointsStr}
+                  fill={poly.fill}
+                  fillOpacity={poly.fillOpacity}
+                  stroke={poly.stroke}
+                  strokeWidth={poly.strokeWidth}
+                  strokeLinejoin="round"
+                  className="pointer-events-auto cursor-pointer"
+                  onClick={() => setSelectedUploadedFeature(poly.feature)}
+                />
+              ))}
+              {upLines.map(line => (
+                <polyline
+                  key={line.key}
+                  points={line.pointsStr}
+                  fill="none"
+                  stroke={line.stroke}
+                  strokeWidth={line.strokeWidth}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="pointer-events-auto cursor-pointer"
+                  onClick={() => setSelectedUploadedFeature(line.feature)}
+                />
+              ))}
+              {savedRectPtsStr && (
+                <polygon
+                  points={savedRectPtsStr}
+                  fill="#0ea5e9"
+                  fillOpacity={0.16}
+                  stroke="#38bdf8"
+                  strokeWidth={2.5}
+                  strokeDasharray="6 4"
+                />
+              )}
               {mPts.length >= 2 && (
                 <polyline
                   points={mPts.map(pt => `${pt.x},${pt.y}`).join(' ')}
@@ -2242,6 +2412,45 @@ export default function LocationMapView({
             </svg>
           );
         })()}
+
+        {/* Uploaded GIS Feature Info Card */}
+        {selectedUploadedFeature && (
+          <div className="absolute bottom-14 right-3 z-30 w-72 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl shadow-2xl p-3 text-xs text-slate-800 space-y-1.5 pointer-events-auto">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-1.5">
+              <div className="min-w-0">
+                <div className="font-bold text-slate-900 truncate">{selectedUploadedFeature.properties?.name}</div>
+                <div className="text-[10px] text-slate-500">
+                  {selectedUploadedFeature.properties?.layerFormat} &bull; {selectedUploadedFeature.geometry?.type}
+                </div>
+              </div>
+              <button type="button" onClick={() => setSelectedUploadedFeature(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {selectedUploadedFeature.properties?.description && (
+              <p className="text-[11px] text-slate-600">{selectedUploadedFeature.properties.description}</p>
+            )}
+            {selectedUploadedFeature.geometry?.type === 'Point' && (
+              <div className="px-2 py-1 rounded bg-slate-50 border border-slate-200 font-mono text-[10px] text-slate-700">
+                Lat: {Number(selectedUploadedFeature.geometry.coordinates[1]).toFixed(6)}, Lng: {Number(selectedUploadedFeature.geometry.coordinates[0]).toFixed(6)}
+              </div>
+            )}
+            {selectedUploadedFeature.properties?.extendedData && Object.keys(selectedUploadedFeature.properties.extendedData).length > 0 && (
+              <div className="max-h-28 overflow-y-auto border border-slate-200 rounded">
+                <table className="w-full text-[10px]">
+                  <tbody className="divide-y divide-slate-100">
+                    {Object.entries(selectedUploadedFeature.properties.extendedData).map(([k, v]) => (
+                      <tr key={k}>
+                        <td className="px-1.5 py-0.5 bg-slate-50 font-semibold text-slate-600">{k}</td>
+                        <td className="px-1.5 py-0.5 font-mono text-slate-800">{String(v)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Floating HUD for active MapSidebar tools */}
         {(activeTool === 'measure' || activeTool === 'rect' || activeTool === 'polygon' || locateNotice) && (
@@ -2290,7 +2499,7 @@ export default function LocationMapView({
                     Zoom to {rectMatchedDevices.length}
                   </button>
                 )}
-                <button type="button" onClick={() => { setRectMatchedDevices([]); onActiveToolChange?.('select'); }} className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 cursor-pointer">Done</button>
+                <button type="button" onClick={() => { clearAreaSelection(); onActiveToolChange?.('select'); }} className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 cursor-pointer">Done</button>
               </>
             )}
 
@@ -2300,7 +2509,7 @@ export default function LocationMapView({
                   Polygon Tool: {toolPolygonPoints.length} pt(s){toolPolygonPoints.length >= 3 ? ` • ${toolPolygonMatchedDevices.length} device(s) inside` : ' (click 3+ pts)'}
                 </span>
                 <button type="button" onClick={() => { setToolPolygonPoints(p => p.slice(0, -1)); setToolPolygonMatchedDevices([]); }} disabled={!toolPolygonPoints.length} className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 disabled:opacity-35 cursor-pointer">Undo</button>
-                <button type="button" onClick={() => { setToolPolygonPoints([]); setToolPolygonMatchedDevices([]); onActiveToolChange?.('select'); }} className="px-2 py-1 rounded bg-violet-600 hover:bg-violet-500 font-bold cursor-pointer">Done</button>
+                <button type="button" onClick={() => { clearAreaSelection(); onActiveToolChange?.('select'); }} className="px-2 py-1 rounded bg-violet-600 hover:bg-violet-500 font-bold cursor-pointer">Done</button>
               </>
             )}
           </div>
@@ -2891,8 +3100,38 @@ export default function LocationMapView({
           </div>
         )}
 
+        {/* Multi-Device Area Inspector (when >= 2 devices selected via Draw Rectangle / Draw Polygon) */}
+        {areaSelectedDevices.length > 1 && (
+          <MultiDeviceAreaInspector
+            devices={areaSelectedDevices}
+            sites={sites}
+            alertRulesList={alertRulesList}
+            sourceLabel={areaSelectionSource === 'polygon' ? 'Drawn Polygon' : 'Drawn Rectangle'}
+            onRemoveDevice={(remId) => {
+              if (areaSelectionSource === 'polygon') {
+                setToolPolygonMatchedDevices(prev => prev.filter(d => String(d.id || d.deviceId) !== String(remId)));
+              } else {
+                setRectMatchedDevices(prev => prev.filter(d => String(d.id || d.deviceId) !== String(remId)));
+              }
+            }}
+            onFocusDevice={(dev) => {
+              const map = mapInstanceRef.current;
+              if (!map) return;
+              const [lng, lat] = getDeviceCoordinates(dev);
+              if (!isNaN(lng) && !isNaN(lat)) {
+                map.flyTo({ center: [lng, lat], zoom: 17, pitch: is3D ? 55 : 0, duration: 800 });
+              }
+            }}
+            onOpenDashboard={(devId) => navigate(`/devices/${devId}`)}
+            onClose={() => {
+              clearAreaSelection();
+              onActiveToolChange?.('select');
+            }}
+          />
+        )}
+
         {/* Right Floating Device Inspector Drawer (Compact or Expanded Full Device Details) */}
-        {selectedDevice && (
+        {selectedDevice && areaSelectedDevices.length <= 1 && (
           <div className={`absolute bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200 shadow-2xl p-4 flex flex-col justify-between animate-fadeIn ${
             inspectorExpanded
               ? 'inset-3 z-20 overflow-hidden'

@@ -23,8 +23,7 @@ import {
   Gauge,
   Network,
   SlidersHorizontal,
-  CheckSquare,
-  Globe
+  CheckSquare
 } from 'lucide-react';
 import appLogo from '../assets/logo/logo250x150.png';
 import { formatAssetUrl } from '../api/apiClient';
@@ -59,7 +58,6 @@ const INSTRUMENTATION_SECTION = {
 };
 
 const BOTTOM_NAV_ITEMS = [
-  { id: 'kml-mapping', path: '/kml-mapping', label: 'KML Mapping', icon: Globe },
   { id: 'assets', path: '/structures', label: 'Assets', icon: Layers },
   { id: 'users', path: '/users', label: 'Manage Users', icon: Users, minRole: 'ORG_ADMIN' },
   { id: 'trends', path: '/trends', label: 'Historical Data', icon: BarChart2 },
@@ -121,7 +119,6 @@ export default function Sidebar({
     (item.path === '/projects' && location.pathname.startsWith('/projects')) ||
     (item.path === '/sites' && (location.pathname.startsWith('/sites') || location.pathname.startsWith('/locations'))) ||
     (item.path === '/structures' && (location.pathname.startsWith('/structures') || location.pathname.startsWith('/assets'))) ||
-    (item.path === '/kml-mapping' && location.pathname.startsWith('/kml-mapping')) ||
     (item.path === '/devices' && location.pathname.startsWith('/devices')) ||
     (item.path.startsWith('/instrumentation/') && location.pathname.startsWith(item.path)) ||
     (item.path === '/trends' && (location.pathname.startsWith('/trends') || location.pathname.startsWith('/history'))) ||
@@ -149,8 +146,8 @@ export default function Sidebar({
         }}
         title={item.label}
         className={`w-full flex items-center ${isCompact
-            ? 'justify-center px-2 py-2.5 relative'
-            : `justify-between ${nested ? 'pl-6 pr-3 py-2' : 'px-3.5 py-2.5'}`
+          ? 'justify-center px-2 py-2.5 relative'
+          : `justify-between ${nested ? 'pl-6 pr-3 py-2' : 'px-3.5 py-2.5'}`
           } rounded-xl text-xs font-medium transition-all cursor-pointer ${active
             ? 'bg-blue-50 text-blue-600 font-semibold'
             : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'

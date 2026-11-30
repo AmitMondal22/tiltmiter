@@ -28,11 +28,19 @@ export async function sitesRoutes(fastify) {
         order: [['createdAt', 'DESC']],
       });
 
-      const structWhere = {};
-      if (req.user.role !== 'SUPER_ADMIN' && req.user.organizationId) {
-        structWhere.organizationId = req.user.organizationId;
-      }
-      const dbStructures = await Structure.findAll({ where: structWhere }).catch(() => []);
+      const allDbStructures = await Structure.findAll({
+        include: [{ model: Site, include: [Project] }]
+      }).catch(() => []);
+      const dbStructures = req.user.role === 'SUPER_ADMIN'
+        ? allDbStructures
+        : allDbStructures.filter(st => {
+            const target = String(req.user.organizationId);
+            return (
+              (st.organizationId && String(st.organizationId) === target) ||
+              (st.Site?.organizationId && String(st.Site.organizationId) === target) ||
+              (st.Site?.Project?.organizationId && String(st.Site.Project.organizationId) === target)
+            );
+          });
 
       return reply.send({
         statusCode: 200,

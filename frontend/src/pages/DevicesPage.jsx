@@ -1,13 +1,42 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Plus, Edit, Trash2, Sliders, CheckCircle2, ChevronRight, X, AlertTriangle, Loader2, Camera, Upload, Cpu,
-  Eye, Wifi, Battery, RefreshCw, TrendingUp, Search, ArrowUpDown
+  Plus, Edit, Trash2, Sliders, CheckCircle2, ChevronRight, ChevronDown, X, AlertTriangle, Loader2, Camera, Upload, Cpu,
+  Eye, Wifi, Battery, RefreshCw, TrendingUp, Search, ArrowUpDown, Server, Radio, Mountain, Gauge
 } from 'lucide-react';
 import { getDevices, getSites, getStructures, getOrganizations, getProjects, createDevice, updateDevice, deleteDevice, configureDeviceTelemetry, formatAssetUrl } from '../api/apiClient';
 import { formatBatteryPercentage, formatCSQPercentage } from '../utils/telemetryHelper';
 import { formatFullDateTime } from '../utils/dateHelper';
 import { ddToDms, dmsToDd, formatLatLngPair, getStoredCoordFormat, setStoredCoordFormat } from '../utils/coordinateHelper';
+
+const DEVICE_CATEGORIES = ['Datalogger', 'Standalone device', 'Gateway'];
+const DEVICE_MODELS = [
+  'GNX-GEO1', 'GNX-GEO4', 'GNX-GEO8', 'GNX-GEO16',
+  'ARGOS', 'ARGOS Lite', 'InclinoX',
+  'Third-party gateway', 'Third-party device'
+];
+const DEVICE_PROTOCOLS = ['LoRaWAN', '4G / MQTT', '4G / HTTP', 'Ethernet', 'Wi-Fi', '4G/LTE', 'NB-IoT', 'RS485'];
+const PAYLOAD_DECODERS = ['GNX GEO8 v1', 'Custom decoder'];
+const NETWORK_REGIONS = ['IN865', 'EU868', 'US915'];
+const ACTIVATION_MODES = ['OTAA', 'ABP'];
+const POWER_SOURCES = ['Solar + battery', 'Battery', 'External DC'];
+const CHANNEL_PROFILES = ['8 × VW inputs', 'Model-defined'];
+
+function getDeviceIconMeta(category, deviceModel) {
+  if (category === 'Gateway' || String(deviceModel || '').toLowerCase().includes('gateway')) {
+    return { Icon: Radio, color: '#287a9e', bg: 'bg-sky-50', border: 'border-sky-200', label: 'Gateway' };
+  }
+  if (category === 'Datalogger' || String(deviceModel || '').startsWith('GNX-')) {
+    return { Icon: Server, color: '#526b70', bg: 'bg-slate-100', border: 'border-slate-200', label: 'Datalogger' };
+  }
+  if (String(deviceModel || '').toUpperCase().includes('ARGOS')) {
+    return { Icon: Mountain, color: '#b95c29', bg: 'bg-orange-50', border: 'border-orange-200', label: category || 'Standalone device' };
+  }
+  if (String(deviceModel || '').toLowerCase() === 'inclinox') {
+    return { Icon: Gauge, color: '#3567ba', bg: 'bg-blue-50', border: 'border-blue-200', label: category || 'Standalone device' };
+  }
+  return { Icon: Cpu, color: '#59717a', bg: 'bg-slate-50', border: 'border-slate-200', label: category || 'Standalone device' };
+}
 
 export default function DevicesPage() {
   const navigate = useNavigate();
@@ -34,9 +63,16 @@ export default function DevicesPage() {
   const [dmsLat, setDmsLat] = useState({ deg: '', min: '', sec: '', dir: 'N' });
   const [dmsLng, setDmsLng] = useState({ deg: '', min: '', sec: '', dir: 'E' });
 
+  const [showOptionalFields, setShowOptionalFields] = useState(false);
+
   const [formData, setFormData] = useState({
     id: '',
     name: '',
+    serialNumber: '',
+    category: 'Datalogger',
+    deviceModel: 'GNX-GEO8',
+    protocol: 'LoRaWAN',
+    networkIdentity: '',
     sensorType: 'Inclinometer',
     organizationId: '',
     projectId: '',
@@ -46,6 +82,7 @@ export default function DevicesPage() {
     longitude: '',
     macAddress: '',
     status: 'ONLINE',
+    gaugeLength_mm: 1000,
     sleep_count: 15,
     wake_count: 30,
     calibrate: false,
@@ -56,7 +93,15 @@ export default function DevicesPage() {
     sleep_count: '',
     wake_count: '',
     calibrate: false,
+    status: 'ONLINE',
     imageUrl: '',
+    samplingIntervalSeconds: 300,
+    transmissionIntervalSeconds: 900,
+    payloadDecoder: 'GNX GEO8 v1',
+    networkRegion: 'IN865',
+    activationMode: 'OTAA',
+    powerSource: 'Solar + battery',
+    channelProfile: '8 × VW inputs',
   });
 
   const loadData = async () => {
@@ -87,9 +132,15 @@ export default function DevicesPage() {
 
   const handleOpenAdd = () => {
     setEditingDevice(null);
+    setShowOptionalFields(false);
     setFormData({
-      id: `TECHA${Date.now().toString().slice(-5)}`,
+      id: '',
       name: '',
+      serialNumber: '',
+      category: 'Datalogger',
+      deviceModel: 'GNX-GEO8',
+      protocol: 'LoRaWAN',
+      networkIdentity: '',
       sensorType: 'Inclinometer',
       organizationId: '',
       projectId: '',
@@ -97,7 +148,7 @@ export default function DevicesPage() {
       structureId: '',
       latitude: '',
       longitude: '',
-      macAddress: 'AA:BB:CC:DD:EE:FF',
+      macAddress: '',
       status: 'ONLINE',
       gaugeLength_mm: 1000,
       sleep_count: 15,
@@ -114,6 +165,7 @@ export default function DevicesPage() {
   const handleOpenEdit = (dev, e) => {
     e?.stopPropagation();
     setEditingDevice(dev);
+    setShowOptionalFields(true);
 
     // 1. Resolve parent structure & site
     const devSiteId = dev.siteId || '';
@@ -148,6 +200,11 @@ export default function DevicesPage() {
     setFormData({
       id: dev.id,
       name: dev.name,
+      serialNumber: dev.serialNumber || '',
+      category: dev.category || 'Standalone device',
+      deviceModel: dev.deviceModel || 'InclinoX',
+      protocol: dev.communicationType || 'LoRaWAN',
+      networkIdentity: dev.networkIdentity || '',
       sensorType: dev.sensorType || 'Inclinometer',
       organizationId: orgId,
       projectId: dev.projectId ? String(dev.projectId) : (parentProject?.id ? String(parentProject.id) : ''),
@@ -242,18 +299,33 @@ export default function DevicesPage() {
   const handleOpenConfig = (dev, e) => {
     e?.stopPropagation();
     setSelectedDevice(dev);
+    const ms = dev.monitoringSettings || {};
     setConfigForm({
       sleep_count: dev.sleep_count !== undefined ? dev.sleep_count : '',
       wake_count: dev.wake_count !== undefined ? dev.wake_count : '',
       calibrate: Boolean(dev.calibrate ?? dev.hasReferenceZero),
       status: dev.status || 'ONLINE',
       imageUrl: dev.imageUrl || '',
+      samplingIntervalSeconds: ms.samplingIntervalSeconds ?? 300,
+      transmissionIntervalSeconds: ms.transmissionIntervalSeconds ?? 900,
+      payloadDecoder: ms.payloadDecoder || 'GNX GEO8 v1',
+      networkRegion: ms.networkRegion || 'IN865',
+      activationMode: ms.activationMode || 'OTAA',
+      powerSource: ms.powerSource || 'Solar + battery',
+      channelProfile: ms.channelProfile || '8 × VW inputs',
     });
     setConfigModalOpen(true);
   };
 
   const handleSave = async (e) => {
     e.preventDefault();
+    const trimmedId = String(formData.id || '').trim();
+    const trimmedSerial = String(formData.serialNumber || '').trim();
+    if (!trimmedId || !trimmedSerial) {
+      setMsg({ type: 'error', text: 'Device name / ID and Serial number are required.' });
+      return;
+    }
+
     const sleepVal = formData.sleep_count !== undefined && formData.sleep_count !== '' && Number(formData.sleep_count) >= 15
       ? Number(formData.sleep_count)
       : (editingDevice?.sleep_count || 15);
@@ -264,6 +336,14 @@ export default function DevicesPage() {
 
     const payload = {
       ...formData,
+      id: trimmedId,
+      name: String(formData.name || '').trim() || trimmedId,
+      serialNumber: trimmedSerial,
+      category: formData.category || 'Standalone device',
+      deviceModel: formData.deviceModel || 'InclinoX',
+      protocol: formData.protocol || 'LoRaWAN',
+      communicationType: formData.protocol || 'LoRaWAN',
+      networkIdentity: String(formData.networkIdentity || '').trim() || null,
       sleep_count: sleepVal,
       wake_count: wakeVal,
       gaugeLength_mm: gaugeVal,
@@ -305,12 +385,20 @@ export default function DevicesPage() {
       return;
     }
     const payload = {
-      ...configForm,
       sleep_count: sleepVal,
       wake_count: wakeVal > 0 ? wakeVal : 30,
       calibrate: Boolean(configForm.calibrate),
       status: configForm.status || 'ONLINE',
       imageUrl: configForm.imageUrl !== undefined && configForm.imageUrl !== '' ? configForm.imageUrl : null,
+      monitoringSettings: {
+        samplingIntervalSeconds: Number(configForm.samplingIntervalSeconds) || 300,
+        transmissionIntervalSeconds: Number(configForm.transmissionIntervalSeconds) || 900,
+        payloadDecoder: configForm.payloadDecoder || 'GNX GEO8 v1',
+        networkRegion: configForm.networkRegion || 'IN865',
+        activationMode: configForm.activationMode || 'OTAA',
+        powerSource: configForm.powerSource || 'Solar + battery',
+        channelProfile: configForm.channelProfile || '8 × VW inputs',
+      },
     };
     try {
       const res = await configureDeviceTelemetry(selectedDevice.id, payload);
@@ -427,6 +515,11 @@ export default function DevicesPage() {
           return (
             String(dev.id || '').toLowerCase().includes(q) ||
             String(dev.name || '').toLowerCase().includes(q) ||
+            String(dev.serialNumber || '').toLowerCase().includes(q) ||
+            String(dev.category || '').toLowerCase().includes(q) ||
+            String(dev.deviceModel || '').toLowerCase().includes(q) ||
+            String(dev.communicationType || '').toLowerCase().includes(q) ||
+            String(dev.networkIdentity || '').toLowerCase().includes(q) ||
             String(dev.sensorType || '').toLowerCase().includes(q)
           );
         });
@@ -658,7 +751,22 @@ export default function DevicesPage() {
 
                           {/* Node Type */}
                           <td className="py-3 px-4 text-slate-600">
-                            {dev.sensorType || 'Tiltmeter'}
+                            {(() => {
+                              const { Icon, color, bg, border } = getDeviceIconMeta(dev.category, dev.deviceModel);
+                              return (
+                                <div className="inline-flex items-center gap-2">
+                                  <span className={`w-6 h-6 rounded-md ${bg} border ${border} inline-flex items-center justify-center shrink-0`}>
+                                    <Icon className="w-3.5 h-3.5" style={{ color }} />
+                                  </span>
+                                  <div className="text-left leading-tight">
+                                    <div className="font-semibold text-slate-800">{dev.deviceModel || dev.sensorType || 'InclinoX'}</div>
+                                    <div className="text-[10px] text-slate-400">
+                                      {dev.category || 'Standalone device'}{dev.communicationType ? ` · ${dev.communicationType}` : ''}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })()}
                           </td>
 
                           {/* Sampling Rate(mins) */}
@@ -814,34 +922,134 @@ export default function DevicesPage() {
 
             <form onSubmit={handleSave} className="flex flex-col flex-1 min-h-0 overflow-hidden">
               {/* Scrollable Modal Body */}
-              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5 text-xs">
-                {/* Device ID & Device Name (2 columns) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-slate-700 font-semibold mb-1">Device ID / Hardware Serial *</label>
-                    <input
-                      type="text"
-                      required
-                      disabled={!!editingDevice}
-                      value={formData.id}
-                      onChange={e => setFormData({ ...formData, id: e.target.value })}
-                      placeholder="e.g. TECHA12346"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-500"
-                    />
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-xs">
+                {/* Primary Section: REGISTER A DEVICE IN INVENTORY (Matches NexaSense Device Registration) */}
+                <div className="space-y-3">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+                    Register a Device in Inventory
                   </div>
 
-                  <div>
-                    <label className="block text-slate-700 font-semibold mb-1">Device Name *</label>
-                    <input
-                      type="text"
-                      required
-                      value={formData.name}
-                      onChange={e => setFormData({ ...formData, name: e.target.value })}
-                      placeholder="e.g. Sensor Node 01"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    />
+                  {/* Row 1: Device name / ID * & Serial number * */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-700 font-semibold mb-1">Device name / ID *</label>
+                      <input
+                        type="text"
+                        required
+                        disabled={!!editingDevice}
+                        value={formData.id}
+                        onChange={e => setFormData({ ...formData, id: e.target.value })}
+                        placeholder="e.g. GNX-001"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-700 font-semibold mb-1">Serial number *</label>
+                      <input
+                        type="text"
+                        required
+                        value={formData.serialNumber}
+                        onChange={e => setFormData({ ...formData, serialNumber: e.target.value })}
+                        placeholder="e.g. GNX260001"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 2: Category & Device model */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-700 font-semibold mb-1">Category</label>
+                      <select
+                        value={formData.category || 'Datalogger'}
+                        onChange={e => setFormData({ ...formData, category: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      >
+                        {DEVICE_CATEGORIES.map(c => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                      {(() => {
+                        const { Icon, color, bg, border } = getDeviceIconMeta(formData.category, formData.deviceModel);
+                        return (
+                          <div className="mt-2 inline-flex items-center gap-2">
+                            <span className={`w-7 h-7 rounded-lg ${bg} border ${border} inline-flex items-center justify-center`}>
+                              <Icon className="w-4 h-4" style={{ color }} />
+                            </span>
+                            <span className="font-semibold text-slate-800">{formData.category || 'Datalogger'}</span>
+                          </div>
+                        );
+                      })()}
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-700 font-semibold mb-1">Device model</label>
+                      <select
+                        value={formData.deviceModel || 'GNX-GEO8'}
+                        onChange={e => setFormData({ ...formData, deviceModel: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      >
+                        {DEVICE_MODELS.map(m => (
+                          <option key={m} value={m}>{m}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Row 3: Protocol & Network identity / DevEUI */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-700 font-semibold mb-1">Protocol</label>
+                      <select
+                        value={formData.protocol || 'LoRaWAN'}
+                        onChange={e => setFormData({ ...formData, protocol: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      >
+                        {DEVICE_PROTOCOLS.map(p => (
+                          <option key={p} value={p}>{p}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-700 font-semibold mb-1">Network identity / DevEUI</label>
+                      <input
+                        type="text"
+                        value={formData.networkIdentity || ''}
+                        onChange={e => setFormData({ ...formData, networkIdentity: e.target.value })}
+                        placeholder="e.g. 0018B20000000001"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
+                    </div>
                   </div>
                 </div>
+
+                {/* Collapsible Optional Allocation, Location & Hardware Section */}
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowOptionalFields(prev => !prev)}
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100/80 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
+                  >
+                    <span>Optional: Display Name, Project / Site Allocation, Coordinates &amp; Photo</span>
+                    {showOptionalFields ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+                  </button>
+
+                  {showOptionalFields && (
+                    <div className="p-3.5 space-y-3.5 bg-white border-t border-slate-200">
+                      <div>
+                        <label className="block text-slate-700 font-semibold mb-1">
+                          Display Name <span className="text-[10px] text-slate-500 font-normal">(Optional — defaults to Device ID)</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.name}
+                          onChange={e => setFormData({ ...formData, name: e.target.value })}
+                          placeholder="e.g. Sensor Node 01"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        />
+                      </div>
 
                 {/* 1. Select Organization (Optional) */}
                 <div>
@@ -1247,6 +1455,9 @@ export default function DevicesPage() {
                     </div>
                   </div>
                 </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Fixed Modal Footer */}
@@ -1270,23 +1481,117 @@ export default function DevicesPage() {
         </div>
       )}
 
-      {/* Modal 2: Telemetry Sampling & Calibration Config (Min 60M) */}
+      {/* Modal 2: Device Configuration (Acquisition, Communication & Power + Telemetry Sampling) */}
       {configModalOpen && selectedDevice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 font-sans">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-xl p-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+          <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-xl flex flex-col max-h-[90vh] overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0">
               <div>
                 <h3 className="text-base font-bold text-slate-900">
                   Configure Device {selectedDevice.id}
                 </h3>
-                <p className="text-xs text-slate-500 font-medium">Sampling Interval (Min 15M) & Parameters</p>
+                <p className="text-xs text-slate-500 font-medium">Acquisition, Communication &amp; Power + Sampling Parameters</p>
               </div>
               <button onClick={() => setConfigModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveConfig} className="space-y-4 text-xs">
+            <form onSubmit={handleSaveConfig} className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
+              {/* Acquisition Section */}
+              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-3">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">Acquisition</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-slate-700 font-semibold mb-1">Sampling interval (sec)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={configForm.samplingIntervalSeconds}
+                      onChange={e => setConfigForm({ ...configForm, samplingIntervalSeconds: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 font-semibold mb-1">Transmission interval (sec)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={configForm.transmissionIntervalSeconds}
+                      onChange={e => setConfigForm({ ...configForm, transmissionIntervalSeconds: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 font-semibold mb-1">Payload decoder</label>
+                    <select
+                      value={configForm.payloadDecoder}
+                      onChange={e => setConfigForm({ ...configForm, payloadDecoder: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    >
+                      {PAYLOAD_DECODERS.map(d => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Communication & Power Section */}
+              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-3">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">Communication &amp; Power</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-700 font-semibold mb-1">Network region</label>
+                    <select
+                      value={configForm.networkRegion}
+                      onChange={e => setConfigForm({ ...configForm, networkRegion: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    >
+                      {NETWORK_REGIONS.map(r => (
+                        <option key={r} value={r}>{r}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 font-semibold mb-1">Activation</label>
+                    <select
+                      value={configForm.activationMode}
+                      onChange={e => setConfigForm({ ...configForm, activationMode: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    >
+                      {ACTIVATION_MODES.map(a => (
+                        <option key={a} value={a}>{a}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 font-semibold mb-1">Power source</label>
+                    <select
+                      value={configForm.powerSource}
+                      onChange={e => setConfigForm({ ...configForm, powerSource: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    >
+                      {POWER_SOURCES.map(ps => (
+                        <option key={ps} value={ps}>{ps}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 font-semibold mb-1">Channel profile</label>
+                    <select
+                      value={configForm.channelProfile}
+                      onChange={e => setConfigForm({ ...configForm, channelProfile: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    >
+                      {CHANNEL_PROFILES.map(cp => (
+                        <option key={cp} value={cp}>{cp}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <div className="flex justify-between items-center mb-1">
                   <label className="font-semibold text-slate-700">

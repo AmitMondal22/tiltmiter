@@ -24,7 +24,9 @@ import {
   Network,
   SlidersHorizontal,
   CheckSquare,
-  Globe
+  Globe,
+  Sliders,
+  PlusSquare
 } from 'lucide-react';
 import appLogo from '../assets/logo/logo250x150.png';
 import { formatAssetUrl } from '../api/apiClient';
@@ -41,7 +43,16 @@ const PROJECT_SITE_SECTION = {
   items: [
     { id: 'projects', path: '/projects', label: 'Projects', icon: FolderTree },
     { id: 'locations', path: '/sites', label: 'Locations / Sites', icon: MapPin },
-    { id: 'devices', path: '/devices', label: 'Devices', icon: Cpu },
+  ],
+};
+
+const DEVICES_SECTION = {
+  id: 'devices-section',
+  label: 'Devices',
+  icon: Cpu,
+  items: [
+    { id: 'device-registration', path: '/devices/registration', label: 'Device Registration', icon: PlusSquare },
+    { id: 'device-configuration', path: '/devices/configuration', label: 'Device Configuration', icon: Sliders },
   ],
 };
 
@@ -80,6 +91,7 @@ export default function Sidebar({
   const navigate = useNavigate();
   const location = useLocation();
   const [projectSiteOpen, setProjectSiteOpen] = useState(true);
+  const [devicesOpen, setDevicesOpen] = useState(true);
   const [instrumentationOpen, setInstrumentationOpen] = useState(true);
 
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
@@ -122,7 +134,8 @@ export default function Sidebar({
     (item.path === '/sites' && (location.pathname.startsWith('/sites') || location.pathname.startsWith('/locations'))) ||
     (item.path === '/structures' && (location.pathname.startsWith('/structures') || location.pathname.startsWith('/assets'))) ||
     (item.path === '/kml-mapping' && location.pathname.startsWith('/kml-mapping')) ||
-    (item.path === '/devices' && location.pathname.startsWith('/devices')) ||
+    (item.path === '/devices/registration' && (location.pathname === '/devices' || location.pathname.startsWith('/devices/registration') || (location.pathname.startsWith('/devices/') && !location.pathname.startsWith('/devices/configuration')))) ||
+    (item.path === '/devices/configuration' && location.pathname.startsWith('/devices/configuration')) ||
     (item.path.startsWith('/instrumentation/') && location.pathname.startsWith(item.path)) ||
     (item.path === '/trends' && (location.pathname.startsWith('/trends') || location.pathname.startsWith('/history'))) ||
     (item.path === '/reports' && location.pathname.startsWith('/reports')) ||
@@ -133,6 +146,7 @@ export default function Sidebar({
 
   const isCompact = !desktopOpen && !mobileOpen;
   const projectSiteHasActive = PROJECT_SITE_SECTION.items.some(isItemActive);
+  const devicesHasActive = DEVICES_SECTION.items.some(isItemActive);
   const instrumentationHasActive = INSTRUMENTATION_SECTION.items.some(isItemActive);
 
   const renderNavButton = (item, nested = false) => {
@@ -234,7 +248,7 @@ export default function Sidebar({
         <nav className={`flex-1 ${isCompact ? 'px-2' : 'px-3'} py-2 space-y-1 overflow-y-auto`}>
           {TOP_NAV_ITEMS.filter(canAccess).map(item => renderNavButton(item))}
 
-          {/* Project & Site Section (/projects, /sites, /devices) */}
+          {/* Project & Site Section (/projects, /sites) */}
           <div className="pt-1.5 pb-1">
             {isCompact ? (
               <div className="border-y border-slate-100 py-1.5 my-1 space-y-1" title="Project & Site">
@@ -263,6 +277,35 @@ export default function Sidebar({
             )}
           </div>
 
+          {/* Devices Section (/devices/registration, /devices/configuration) */}
+          <div className="pb-1">
+            {isCompact ? (
+              <div className="border-b border-slate-100 pb-1.5 mb-1 space-y-1" title="Devices">
+                {DEVICES_SECTION.items.map(item => renderNavButton(item))}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-1 space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => setDevicesOpen(prev => !prev)}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${devicesHasActive ? 'text-blue-700 bg-blue-50/70' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/70'
+                    }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <DEVICES_SECTION.icon className="w-3.5 h-3.5" />
+                    <span>{DEVICES_SECTION.label}</span>
+                  </span>
+                  {devicesOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                </button>
+                {devicesOpen && (
+                  <div className="space-y-0.5 pt-0.5">
+                    {DEVICES_SECTION.items.map(item => renderNavButton(item, true))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Instrumentation Section */}
           <div className="pb-1">
             {isCompact ? (
@@ -270,21 +313,21 @@ export default function Sidebar({
                 {INSTRUMENTATION_SECTION.items.map(item => renderNavButton(item))}
               </div>
             ) : (
-              <div className="rounded-xl border border-emerald-100/80 bg-emerald-50/35 p-1 space-y-0.5">
+              <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-1 space-y-0.5">
                 <button
                   type="button"
                   onClick={() => setInstrumentationOpen(prev => !prev)}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${instrumentationHasActive ? 'text-emerald-800 bg-emerald-100/70' : 'text-emerald-900/75 hover:text-emerald-950 hover:bg-emerald-100/40'
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${instrumentationHasActive ? 'text-blue-700 bg-blue-50/70' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/70'
                     }`}
                 >
                   <span className="flex items-center gap-2">
-                    <INSTRUMENTATION_SECTION.icon className="w-3.5 h-3.5 text-emerald-700" />
+                    <INSTRUMENTATION_SECTION.icon className="w-3.5 h-3.5" />
                     <span>{INSTRUMENTATION_SECTION.label}</span>
                   </span>
                   {instrumentationOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                 </button>
                 {instrumentationOpen && (
-                  <div className="space-y-0.5 pt-0.5 border-l border-emerald-200/80 ml-2.5 pl-1">
+                  <div className="space-y-0.5 pt-0.5">
                     {INSTRUMENTATION_SECTION.items.map(item => renderNavButton(item, true))}
                   </div>
                 )}

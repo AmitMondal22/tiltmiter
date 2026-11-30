@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Sliders, X } from 'lucide-react';
 import { useInstrumentation, INSTRUMENT_TYPES } from '../../context/InstrumentationContext';
 import {
@@ -7,15 +7,24 @@ import {
   InstrumentationFooterNav,
 } from '../../components/InstrumentationShared';
 
-const AVAILABLE_DEVICES = ['Not assigned', 'GNX-001', 'TL-002', 'ARG-003', 'GW-001'];
-
 export default function InstrumentRegistrationPage() {
   const {
     projectContext,
     instruments,
+    nonGatewayDevices,
+    refreshInstrumentation,
     registerInstrument,
     updateInstrumentThresholds,
   } = useInstrumentation();
+
+  useEffect(() => {
+    refreshInstrumentation();
+  }, [refreshInstrumentation]);
+
+  const availableDevices = [
+    'Not assigned',
+    ...(nonGatewayDevices || []).map(d => d.id),
+  ];
 
   const [form, setForm] = useState({
     type: 'Piezometer',
@@ -30,9 +39,9 @@ export default function InstrumentRegistrationPage() {
   const [thresholdModalInst, setThresholdModalInst] = useState(null);
   const [thresholdForm, setThresholdForm] = useState({ warning: '', critical: '', unit: '' });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const res = registerInstrument(form);
+    const res = await registerInstrument(form);
     if (!res.ok) {
       setFeedback({ type: 'error', text: res.error });
       return;
@@ -69,8 +78,8 @@ export default function InstrumentRegistrationPage() {
     setThresholdModalInst(null);
   };
 
-  const cardCls = 'rounded-xl border border-slate-200 bg-white p-5 shadow-2xs';
-  const inputCls = 'w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700';
+  const cardCls = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-xs';
+  const inputCls = 'w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500';
 
   return (
     <div className="max-w-7xl mx-auto space-y-5 font-sans">
@@ -95,7 +104,7 @@ export default function InstrumentRegistrationPage() {
 
       {/* Card 1: Instrument Registration Form */}
       <form onSubmit={handleSubmit} className={`${cardCls} space-y-4`}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           INSTRUMENT REGISTRATION
         </div>
 
@@ -162,7 +171,7 @@ export default function InstrumentRegistrationPage() {
               onChange={e => setForm(p => ({ ...p, associatedDevice: e.target.value }))}
               className={inputCls}
             >
-              {AVAILABLE_DEVICES.map(d => (
+              {availableDevices.map(d => (
                 <option key={d} value={d}>{d}</option>
               ))}
             </select>
@@ -196,7 +205,7 @@ export default function InstrumentRegistrationPage() {
         <div className="flex justify-end pt-1">
           <button
             type="submit"
-            className="px-4 py-2 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold cursor-pointer shadow-xs"
+            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer shadow-xs"
           >
             Register instrument
           </button>
@@ -205,7 +214,7 @@ export default function InstrumentRegistrationPage() {
 
       {/* Card 2: Instrument Register Table */}
       <div className={`${cardCls} space-y-3`}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           INSTRUMENT REGISTER · CURRENT SITE
         </div>
 
@@ -263,7 +272,7 @@ export default function InstrumentRegistrationPage() {
 
       {/* Card 3: Instrument Icon Master */}
       <div className={`${cardCls} space-y-3`}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           INSTRUMENT ICON MASTER
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
@@ -272,9 +281,9 @@ export default function InstrumentRegistrationPage() {
               key={t.id}
               type="button"
               onClick={() => setForm(p => ({ ...p, type: t.id }))}
-              className={`flex items-center gap-2 p-1.5 rounded-lg text-left text-[11px] transition-colors cursor-pointer ${
+              className={`flex items-center gap-2 p-1.5 rounded-xl text-left text-[11px] transition-colors cursor-pointer ${
                 form.type === t.id
-                  ? 'bg-emerald-50 text-emerald-900 font-semibold ring-1 ring-emerald-300'
+                  ? 'bg-blue-50 text-blue-900 font-semibold ring-1 ring-blue-300'
                   : 'text-slate-700 hover:bg-slate-50'
               }`}
             >
@@ -328,7 +337,7 @@ export default function InstrumentRegistrationPage() {
                 <button type="button" onClick={() => setThresholdModalInst(null)} className="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 font-semibold cursor-pointer">
                   Cancel
                 </button>
-                <button type="submit" className="px-4 py-1.5 rounded-lg bg-emerald-800 text-white font-semibold cursor-pointer">
+                <button type="submit" className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer">
                   Save
                 </button>
               </div>

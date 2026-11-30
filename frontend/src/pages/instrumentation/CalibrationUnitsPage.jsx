@@ -24,10 +24,21 @@ export default function CalibrationUnitsPage() {
     projectContext,
     instruments,
     calibrations,
+    refreshInstrumentation,
     updateCalibration,
   } = useInstrumentation();
 
-  const [selectedId, setSelectedId] = useState(instruments[0]?.id || 'PZ-001');
+  useEffect(() => {
+    refreshInstrumentation();
+  }, [refreshInstrumentation]);
+
+  const [selectedId, setSelectedId] = useState(instruments[0]?.id || '');
+
+  useEffect(() => {
+    if (instruments.length > 0 && (!selectedId || !instruments.some(i => i.id === selectedId))) {
+      setSelectedId(instruments[0].id);
+    }
+  }, [instruments, selectedId]);
   const [form, setForm] = useState({
     rawUnit: 'Hz',
     engineeringUnit: 'kPa',
@@ -56,14 +67,19 @@ export default function CalibrationUnitsPage() {
 
   const activeInst = instruments.find(i => i.id === selectedId) || instruments[0];
 
-  const handleSavePreview = () => {
-    updateCalibration(selectedId, form);
-    setSavedMsg(`Calibration saved for ${selectedId}.`);
+  const handleSavePreview = async () => {
+    if (!selectedId) return;
+    try {
+      await updateCalibration(selectedId, form);
+      setSavedMsg(`Calibration saved for ${selectedId}.`);
+    } catch (err) {
+      setSavedMsg(err.message || 'Error saving calibration.');
+    }
     setTimeout(() => setSavedMsg(''), 3000);
   };
 
-  const cardCls = 'rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4';
-  const inputCls = 'w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700';
+  const cardCls = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4';
+  const inputCls = 'w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500';
 
   return (
     <div className="max-w-7xl mx-auto space-y-5 font-sans">
@@ -76,7 +92,7 @@ export default function CalibrationUnitsPage() {
 
       {/* Card 1: Calibration Parameters */}
       <div className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           CALIBRATION PARAMETERS
         </div>
 
@@ -137,7 +153,7 @@ export default function CalibrationUnitsPage() {
 
       {/* Card 2: Baseline & Validation */}
       <div className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           BASELINE &amp; VALIDATION
         </div>
 

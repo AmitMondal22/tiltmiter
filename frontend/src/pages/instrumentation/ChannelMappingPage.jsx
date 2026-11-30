@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useInstrumentation } from '../../context/InstrumentationContext';
 import {
   InstrumentIcon,
@@ -9,17 +9,32 @@ import {
 export default function ChannelMappingPage() {
   const {
     projectContext,
+    devices,
+    dataloggers,
     selectedDatalogger,
+    setSelectedDatalogger,
     channels,
     instruments,
+    refreshInstrumentation,
     assignChannelInstrument,
+    saveChannelMappings,
   } = useInstrumentation();
 
-  const [savedMsg, setSavedMsg] = useState('');
+  useEffect(() => {
+    refreshInstrumentation();
+  }, [refreshInstrumentation]);
 
-  const handleSavePreview = () => {
-    setSavedMsg('Channel mapping preview saved locally.');
-    setTimeout(() => setSavedMsg(''), 3000);
+  const [savedMsg, setSavedMsg] = useState('');
+  const loggerOptions = dataloggers?.length > 0 ? dataloggers : (devices || []);
+
+  const handleSavePreview = async () => {
+    try {
+      const res = await saveChannelMappings();
+      setSavedMsg(res?.ok ? `Channel mapping saved for ${selectedDatalogger}.` : (res?.error || 'Failed to save mapping.'));
+    } catch (err) {
+      setSavedMsg(err.message || 'Error saving channel mapping.');
+    }
+    setTimeout(() => setSavedMsg(''), 3500);
   };
 
   return (
@@ -31,10 +46,31 @@ export default function ChannelMappingPage() {
         projectContext={projectContext}
       />
 
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
-        <div className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-          <InstrumentIcon type="device" size="sm" />
-          <span>{selectedDatalogger} · 8-CHANNEL VIBRATING-WIRE DATALOGGER (PREVIEW)</span>
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-blue-600">
+            <InstrumentIcon type="device" size="sm" />
+            <span>{selectedDatalogger || 'NO DATALOGGER'} · 8-CHANNEL VIBRATING-WIRE DATALOGGER</span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-semibold text-slate-600">Datalogger:</label>
+            <select
+              value={selectedDatalogger}
+              onChange={e => setSelectedDatalogger(e.target.value)}
+              className="h-8 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+            >
+              {loggerOptions.length === 0 ? (
+                <option value="">No dataloggers registered</option>
+              ) : (
+                loggerOptions.map(d => (
+                  <option key={d.id} value={d.id}>
+                    {d.id}{d.deviceModel ? ` (${d.deviceModel})` : ''}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
         </div>
 
         <div className="overflow-x-auto border border-slate-200 rounded-lg">
@@ -67,7 +103,7 @@ export default function ChannelMappingPage() {
                       <select
                         value={ch.instrumentId}
                         onChange={e => assignChannelInstrument(ch.channel, e.target.value)}
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700"
+                        className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
                       >
                         <option value="Unassigned">Unassigned</option>
                         {instruments.map(inst => (

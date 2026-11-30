@@ -12,11 +12,16 @@ export default function InstallationLocationPage() {
     instruments,
     installations,
     equipmentLocations,
+    refreshInstrumentation,
     updateInstallation,
     saveEquipmentLocation,
   } = useInstrumentation();
 
-  const [selectedId, setSelectedId] = useState(instruments[0]?.id || 'PZ-001');
+  useEffect(() => {
+    refreshInstrumentation();
+  }, [refreshInstrumentation]);
+
+  const [selectedId, setSelectedId] = useState(instruments[0]?.id || '');
   const [form, setForm] = useState({
     siteZone: 'Section A',
     chainage: 'KM 12+450',
@@ -28,11 +33,23 @@ export default function InstallationLocationPage() {
   });
 
   const [equipForm, setEquipForm] = useState({
-    id: equipmentLocations[0]?.id || 'GNX-001',
+    id: equipmentLocations[0]?.id || '',
     latitude: '',
     longitude: '',
   });
   const [savedMsg, setSavedMsg] = useState('');
+
+  useEffect(() => {
+    if (instruments.length > 0 && (!selectedId || !instruments.some(i => i.id === selectedId))) {
+      setSelectedId(instruments[0].id);
+    }
+  }, [instruments, selectedId]);
+
+  useEffect(() => {
+    if (equipmentLocations.length > 0 && (!equipForm.id || !equipmentLocations.some(e => e.id === equipForm.id))) {
+      setEquipForm(p => ({ ...p, id: equipmentLocations[0].id }));
+    }
+  }, [equipmentLocations, equipForm.id]);
 
   useEffect(() => {
     const existing = installations[selectedId];
@@ -51,23 +68,32 @@ export default function InstallationLocationPage() {
 
   const activeInst = instruments.find(i => i.id === selectedId) || instruments[0];
 
-  const handleSaveEquipment = (e) => {
+  const handleSaveEquipment = async (e) => {
     e.preventDefault();
     if (!equipForm.id || !equipForm.latitude || !equipForm.longitude) return;
-    saveEquipmentLocation(equipForm.id, equipForm.latitude, equipForm.longitude);
-    setSavedMsg(`Saved coordinates for ${equipForm.id}.`);
-    setEquipForm(p => ({ ...p, latitude: '', longitude: '' }));
+    try {
+      await saveEquipmentLocation(equipForm.id, equipForm.latitude, equipForm.longitude);
+      setSavedMsg(`Saved coordinates for ${equipForm.id}.`);
+      setEquipForm(p => ({ ...p, latitude: '', longitude: '' }));
+    } catch (err) {
+      setSavedMsg(err.message || 'Error saving equipment coordinates.');
+    }
     setTimeout(() => setSavedMsg(''), 3000);
   };
 
-  const handleSavePreview = () => {
-    updateInstallation(selectedId, form);
-    setSavedMsg(`Installation record saved for ${selectedId}.`);
+  const handleSavePreview = async () => {
+    if (!selectedId) return;
+    try {
+      await updateInstallation(selectedId, form);
+      setSavedMsg(`Installation record saved for ${selectedId}.`);
+    } catch (err) {
+      setSavedMsg(err.message || 'Error saving installation.');
+    }
     setTimeout(() => setSavedMsg(''), 3000);
   };
 
-  const cardCls = 'rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4';
-  const inputCls = 'w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700';
+  const cardCls = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4';
+  const inputCls = 'w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500';
 
   return (
     <div className="max-w-7xl mx-auto space-y-5 font-sans">
@@ -80,7 +106,7 @@ export default function InstallationLocationPage() {
 
       {/* Card 1: Installation Record */}
       <div className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           INSTALLATION RECORD
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -137,7 +163,7 @@ export default function InstallationLocationPage() {
 
       {/* Card 2: Geographical Position */}
       <div className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           GEOGRAPHICAL POSITION
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -182,7 +208,7 @@ export default function InstallationLocationPage() {
 
       {/* Card 3: Site Preview */}
       <div className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           SITE PREVIEW
         </div>
         <div className="rounded-xl border border-slate-200 overflow-hidden bg-[#c5d4be] relative">
@@ -243,7 +269,7 @@ export default function InstallationLocationPage() {
 
       {/* Card 4: Record Equipment Position */}
       <form onSubmit={handleSaveEquipment} className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           RECORD EQUIPMENT POSITION
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -289,7 +315,7 @@ export default function InstallationLocationPage() {
         <div className="flex justify-end">
           <button
             type="submit"
-            className="px-4 py-2 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold cursor-pointer shadow-xs"
+            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer shadow-xs"
           >
             Save equipment location
           </button>
@@ -298,7 +324,7 @@ export default function InstallationLocationPage() {
 
       {/* Card 5: Equipment Locations Table */}
       <div className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           EQUIPMENT LOCATIONS
         </div>
         <div className="overflow-x-auto border border-slate-200 rounded-lg">

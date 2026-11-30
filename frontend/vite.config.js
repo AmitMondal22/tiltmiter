@@ -10,5 +10,23 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] })
   ],
+  server: {
+    proxy: {
+      '/api': {
+        target: 'https://tiltmeter-api.iotblitz.in',
+        changeOrigin: true,
+        secure: true,
+        ws: true,
+        headers: {
+          Origin: 'https://inclinox.iotblitz.in',
+        },
+      },
+      '/uploads': {
+        target: 'https://tiltmeter-api.iotblitz.in',
+        changeOrigin: true,
+        secure: true,
+      },
+    },
+  },
 })
 

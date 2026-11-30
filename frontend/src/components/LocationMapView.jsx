@@ -292,14 +292,29 @@ export default function LocationMapView({
   polygonDrawActive = undefined,
   onPolygonDrawActiveChange = null,
   onSaveStructurePolygon = null,
+  onMapReady = null,
+  activeTool = 'select',
+  onActiveToolChange = null,
+  layerVisibility = null,
+  hideLeftZoomStack = false,
 }) {
   const navigate = useNavigate();
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
+  const searchInputRef = useRef(null);
   const markersRef = useRef([]);
   const popupRef = useRef(null);
   const initialBoundsFittedRef = useRef(false);
   const lastFittedKeyRef = useRef('');
+
+  // Interactive MapSidebar tool states (measure, rect, polygon)
+  const [measurePoints, setMeasurePoints] = useState([]);
+  const [rectDragBox, setRectDragBox] = useState(null);
+  const [rectMatchedDevices, setRectMatchedDevices] = useState([]);
+  const [toolPolygonPoints, setToolPolygonPoints] = useState([]);
+  const [toolPolygonMatchedDevices, setToolPolygonMatchedDevices] = useState([]);
+  const [toolSvgTick, setToolSvgTick] = useState(0);
+  const [locateNotice, setLocateNotice] = useState('');
 
   // States
   const [selectedSiteId, setSelectedSiteId] = useState(initialSelectedSiteId || 'ALL');
@@ -655,6 +670,7 @@ export default function LocationMapView({
     });
 
     mapInstanceRef.current = map;
+    if (onMapReady) onMapReady(map);
     setHoverCoords({ lat: centerLat, lng: centerLng });
 
     const handleMouseMove = (e) => {
@@ -707,13 +723,49 @@ export default function LocationMapView({
     map.on('move', syncPolygonSvg);
     map.on('resize', syncPolygonSvg);
 
+    const bumpToolOverlay = () => setToolSvgTick(t => t + 1);
+    map.on('move', bumpToolOverlay);
+    map.on('resize', bumpToolOverlay);
+
     return () => {
+      if (onMapReady) onMapReady(null);
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
       }
     };
   }, []);
+
+  // 1b. Sync external layerVisibility & activeTool from MapSidebar
+  useEffect(() => {
+    if (!layerVisibility) return;
+    if (layerVisibility.webmap && layerVisibility.webmap !== mapType) {
+      setMapType(layerVisibility.webmap);
+    }
+    if (typeof layerVisibility.isolines === 'boolean') {
+      setShowHeatmap(layerVisibility.isolines);
+    }
+    const map = mapInstanceRef.current;
+    if (map && typeof layerVisibility.background === 'boolean') {
+      try {
+        const bgVis = layerVisibility.background ? 'visible' : 'none';
+        const styleLayers = map.getStyle()?.layers || [];
+        styleLayers.forEach(l => {
+          if (l.type === 'raster') {
+            map.setLayoutProperty(l.id, 'visibility', bgVis);
+          }
+        });
+      } catch (e) {}
+    }
+    if (map && typeof layerVisibility.overlays === 'boolean') {
+      try {
+        const ovVis = layerVisibility.overlays ? 'visible' : 'none';
+        ['structure-polygons-fill', 'structure-polygons-outline'].forEach(lid => {
+          if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', ovVis);
+        });
+      } catch (e) {}
+    }
+  }, [layerVisibility]);
 
   // 2. Handle Map Style Change (skip initial mount since Map constructor already sets initial style)
   const isInitialMapTypeRef = useRef(true);
@@ -884,6 +936,140 @@ export default function LocationMapView({
       return true;
     });
   }, [devices, sites, structures, alarms, selectedSiteId, statusFilter, alertSeverityFilter, searchQuery]);
+
+  // 6b. Interactive MapSidebar tools (search, locate, measure, rect, polygon)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const canvas = map.getCanvas();
+
+    if (activeTool === 'search') {
+      searchInputRef.current?.focus();
+      onActiveToolChange?.('select');
+      return;
+    }
+    if (activeTool === 'locate') {
+      if (navigator.geolocation) {
+        setLocateNotice('Locating your position...');
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { longitude, latitude } = pos.coords;
+            map.flyTo({ center: [longitude, latitude], zoom: 15, duration: 900 });
+            setLocateNotice(`Centered on ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
+            setTimeout(() => setLocateNotice(''), 3500);
+          },
+          () => {
+            handleFitAllBounds();
+            setLocateNotice('Location permission denied — fitted to devices');
+            setTimeout(() => setLocateNotice(''), 3500);
+          },
+          { timeout: 6000 }
+        );
+      } else {
+        handleFitAllBounds();
+      }
+      onActiveToolChange?.('select');
+      return;
+    }
+
+    if (activeTool === 'measure' || activeTool === 'rect' || activeTool === 'polygon') {
+      canvas.style.cursor = 'crosshair';
+    } else {
+      canvas.style.cursor = '';
+    }
+
+    if (activeTool === 'rect') {
+      map.dragPan.disable();
+      let startPx = null;
+      const container = map.getContainer();
+
+      const onMouseDown = (e) => {
+        if (e.button !== 0) return;
+        const rect = container.getBoundingClientRect();
+        startPx = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        setRectDragBox({ x1: startPx.x, y1: startPx.y, x2: startPx.x, y2: startPx.y });
+      };
+
+      const onMouseMove = (e) => {
+        if (!startPx) return;
+        const rect = container.getBoundingClientRect();
+        setRectDragBox({
+          x1: startPx.x,
+          y1: startPx.y,
+          x2: e.clientX - rect.left,
+          y2: e.clientY - rect.top,
+        });
+      };
+
+      const onMouseUp = (e) => {
+        if (!startPx) return;
+        const rect = container.getBoundingClientRect();
+        const endPx = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        const minX = Math.min(startPx.x, endPx.x);
+        const maxX = Math.max(startPx.x, endPx.x);
+        const minY = Math.min(startPx.y, endPx.y);
+        const maxY = Math.max(startPx.y, endPx.y);
+        startPx = null;
+        setRectDragBox(null);
+
+        if (maxX - minX > 6 && maxY - minY > 6) {
+          const sw = map.unproject([minX, maxY]);
+          const ne = map.unproject([maxX, minY]);
+          const hits = filteredDevices.filter(dev => {
+            const [lng, lat] = getDeviceCoordinates(dev);
+            return lng >= sw.lng && lng <= ne.lng && lat >= sw.lat && lat <= ne.lat;
+          });
+          setRectMatchedDevices(hits);
+          if (hits.length === 1) setSelectedDevice(hits[0]);
+        }
+      };
+
+      container.addEventListener('mousedown', onMouseDown);
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+      return () => {
+        map.dragPan.enable();
+        container.removeEventListener('mousedown', onMouseDown);
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+      };
+    }
+
+    if (activeTool === 'measure' || activeTool === 'polygon') {
+      const handleToolClick = (e) => {
+        if (e.originalEvent?.target?.closest?.('.maplibregl-marker')) return;
+        const pt = [e.lngLat.lng, e.lngLat.lat];
+        if (activeTool === 'measure') {
+          setMeasurePoints(prev => [...prev, pt]);
+        } else {
+          setToolPolygonPoints(prev => {
+            const next = [...prev, pt];
+            if (next.length >= 3) {
+              const inside = filteredDevices.filter(dev => {
+                const [lng, lat] = getDeviceCoordinates(dev);
+                let inPoly = false;
+                for (let i = 0, j = next.length - 1; i < next.length; j = i++) {
+                  const [xi, yi] = next[i];
+                  const [xj, yj] = next[j];
+                  const intersect = (yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi + 1e-15) + xi;
+                  if (intersect) inPoly = !inPoly;
+                }
+                return inPoly;
+              });
+              setToolPolygonMatchedDevices(inside);
+            }
+            return next;
+          });
+        }
+      };
+      map.on('click', handleToolClick);
+      return () => {
+        map.off('click', handleToolClick);
+      };
+    }
+
+    return undefined;
+  }, [activeTool, filteredDevices]);
 
   const parsePolygonPoints = (raw) => {
     let arr = raw;
@@ -1685,6 +1871,7 @@ export default function LocationMapView({
         <div className={`relative ${insideMap ? 'w-[115px] sm:w-[140px]' : 'min-w-[165px] max-w-[230px]'}`}>
           <Search className={`${insideMap ? 'w-3 h-3 left-2 text-white' : 'w-3.5 h-3.5 left-2.5 text-slate-400'} absolute top-1/2 -translate-y-1/2`} />
           <input
+            ref={searchInputRef}
             type="text"
             value={searchInput}
             onChange={e => {
@@ -2000,6 +2187,125 @@ export default function LocationMapView({
           </svg>
         )}
 
+        {/* MapSidebar Interactive Tool Overlays: Rectangle Drag, Measure Line, Polygon Area */}
+        {rectDragBox && (
+          <div
+            className="absolute border-2 border-dashed border-sky-400 bg-sky-500/20 pointer-events-none z-10 rounded-xs"
+            style={{
+              left: Math.min(rectDragBox.x1, rectDragBox.x2),
+              top: Math.min(rectDragBox.y1, rectDragBox.y2),
+              width: Math.abs(rectDragBox.x2 - rectDragBox.x1),
+              height: Math.abs(rectDragBox.y2 - rectDragBox.y1),
+            }}
+          />
+        )}
+
+        {(measurePoints.length > 0 || toolPolygonPoints.length > 0) && mapInstanceRef.current && (() => {
+          const map = mapInstanceRef.current;
+          const mPts = measurePoints.map(p => map.project(p));
+          const pPts = toolPolygonPoints.map(p => map.project(p));
+          return (
+            <svg key={toolSvgTick} className="absolute inset-0 w-full h-full pointer-events-none z-[2]">
+              {mPts.length >= 2 && (
+                <polyline
+                  points={mPts.map(pt => `${pt.x},${pt.y}`).join(' ')}
+                  fill="none"
+                  stroke="#38bdf8"
+                  strokeWidth={3}
+                  strokeDasharray="6 4"
+                />
+              )}
+              {mPts.map((pt, i) => (
+                <circle key={`m-${i}`} cx={pt.x} cy={pt.y} r={5} fill="#0284c7" stroke="#ffffff" strokeWidth={2} />
+              ))}
+              {pPts.length >= 2 && (
+                pPts.length >= 3 ? (
+                  <polygon
+                    points={pPts.map(pt => `${pt.x},${pt.y}`).join(' ')}
+                    fill="#8b5cf6"
+                    fillOpacity={0.22}
+                    stroke="#a78bfa"
+                    strokeWidth={2.5}
+                  />
+                ) : (
+                  <polyline
+                    points={pPts.map(pt => `${pt.x},${pt.y}`).join(' ')}
+                    fill="none"
+                    stroke="#a78bfa"
+                    strokeWidth={2.5}
+                  />
+                )
+              )}
+              {pPts.map((pt, i) => (
+                <circle key={`p-${i}`} cx={pt.x} cy={pt.y} r={4.5} fill="#7c3aed" stroke="#ffffff" strokeWidth={2} />
+              ))}
+            </svg>
+          );
+        })()}
+
+        {/* Floating HUD for active MapSidebar tools */}
+        {(activeTool === 'measure' || activeTool === 'rect' || activeTool === 'polygon' || locateNotice) && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-slate-900/94 text-white border border-sky-400/40 shadow-2xl text-xs pointer-events-auto">
+            {locateNotice && <span className="font-semibold text-sky-300">{locateNotice}</span>}
+
+            {activeTool === 'measure' && (() => {
+              let meters = 0;
+              for (let i = 1; i < measurePoints.length; i++) {
+                const [lon1, lat1] = measurePoints[i - 1];
+                const [lon2, lat2] = measurePoints[i];
+                const R = 6371000;
+                const dLat = (lat2 - lat1) * Math.PI / 180;
+                const dLon = (lon2 - lon1) * Math.PI / 180;
+                const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+                meters += 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+              }
+              const formatted = meters >= 1000 ? `${(meters / 1000).toFixed(2)} km` : `${meters.toFixed(1)} m`;
+              return (
+                <>
+                  <span className="font-bold text-sky-300">Measure: {measurePoints.length} pt(s) &bull; {formatted}</span>
+                  <button type="button" onClick={() => setMeasurePoints(p => p.slice(0, -1))} disabled={!measurePoints.length} className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 disabled:opacity-35 cursor-pointer">Undo</button>
+                  <button type="button" onClick={() => setMeasurePoints([])} className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 cursor-pointer">Clear</button>
+                  <button type="button" onClick={() => { setMeasurePoints([]); onActiveToolChange?.('select'); }} className="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 font-bold cursor-pointer">Done</button>
+                </>
+              );
+            })()}
+
+            {activeTool === 'rect' && (
+              <>
+                <span className="font-bold text-sky-300">
+                  Rectangle Tool: {rectMatchedDevices.length > 0 ? `${rectMatchedDevices.length} device(s) in area` : 'Drag on map to select area'}
+                </span>
+                {rectMatchedDevices.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const map = mapInstanceRef.current;
+                      if (!map) return;
+                      const b = new maplibregl.LngLatBounds();
+                      rectMatchedDevices.forEach(d => b.extend(getDeviceCoordinates(d)));
+                      map.fitBounds(b, { padding: 80, maxZoom: 16 });
+                    }}
+                    className="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 font-bold cursor-pointer"
+                  >
+                    Zoom to {rectMatchedDevices.length}
+                  </button>
+                )}
+                <button type="button" onClick={() => { setRectMatchedDevices([]); onActiveToolChange?.('select'); }} className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 cursor-pointer">Done</button>
+              </>
+            )}
+
+            {activeTool === 'polygon' && (
+              <>
+                <span className="font-bold text-violet-300">
+                  Polygon Tool: {toolPolygonPoints.length} pt(s){toolPolygonPoints.length >= 3 ? ` • ${toolPolygonMatchedDevices.length} device(s) inside` : ' (click 3+ pts)'}
+                </span>
+                <button type="button" onClick={() => { setToolPolygonPoints(p => p.slice(0, -1)); setToolPolygonMatchedDevices([]); }} disabled={!toolPolygonPoints.length} className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 disabled:opacity-35 cursor-pointer">Undo</button>
+                <button type="button" onClick={() => { setToolPolygonPoints([]); setToolPolygonMatchedDevices([]); onActiveToolChange?.('select'); }} className="px-2 py-1 rounded bg-violet-600 hover:bg-violet-500 font-bold cursor-pointer">Done</button>
+              </>
+            )}
+          </div>
+        )}
+
         {/* GIS Inside-Map Controls (Dashboard Map Mode) */}
         {controlsInsideMap && (
           <>
@@ -2017,33 +2323,35 @@ export default function LocationMapView({
                 </button>
               </div>
 
-              {/* Left Vertical Zoom & Home Stack */}
-              <div className="flex flex-col bg-slate-900/80 backdrop-blur-md border border-white/15 rounded-xl overflow-hidden shadow-lg pointer-events-auto text-white">
-                <button
-                  type="button"
-                  onClick={handleFitAllBounds}
-                  className="p-2 hover:bg-white/15 transition-colors cursor-pointer border-b border-white/10"
-                  title="Home / Fit All Locations & Devices"
-                >
-                  <Home className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => mapInstanceRef.current?.zoomIn({ duration: 250 })}
-                  className="p-2 hover:bg-white/15 transition-colors cursor-pointer border-b border-white/10"
-                  title="Zoom In"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => mapInstanceRef.current?.zoomOut({ duration: 250 })}
-                  className="p-2 hover:bg-white/15 transition-colors cursor-pointer"
-                  title="Zoom Out"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-              </div>
+              {/* Left Vertical Zoom & Home Stack (hidden when MapSidebar provides its own tools) */}
+              {!hideLeftZoomStack && (
+                <div className="flex flex-col bg-slate-900/80 backdrop-blur-md border border-white/15 rounded-xl overflow-hidden shadow-lg pointer-events-auto text-white">
+                  <button
+                    type="button"
+                    onClick={handleFitAllBounds}
+                    className="p-2 hover:bg-white/15 transition-colors cursor-pointer border-b border-white/10"
+                    title="Home / Fit All Locations & Devices"
+                  >
+                    <Home className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => mapInstanceRef.current?.zoomIn({ duration: 250 })}
+                    className="p-2 hover:bg-white/15 transition-colors cursor-pointer border-b border-white/10"
+                    title="Zoom In"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => mapInstanceRef.current?.zoomOut({ duration: 250 })}
+                    className="p-2 hover:bg-white/15 transition-colors cursor-pointer"
+                    title="Zoom Out"
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Top-Right Inside-Map: Compact Icon-Only Vertical GIS Toolbar */}

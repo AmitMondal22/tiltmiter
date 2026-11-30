@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'r
 import Sidebar from './components/Sidebar';
 import { PageSkeleton } from './components/SkeletonLoader';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { InstrumentationProvider } from './context/InstrumentationContext';
 import { getDevices } from './api/apiClient';
 import { Menu } from 'lucide-react';
 
@@ -25,6 +26,12 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const AlarmsPage = lazy(() => import('./pages/AlarmsPage'));
 const TicketsPage = lazy(() => import('./pages/TicketsPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const InstrumentRegistrationPage = lazy(() => import('./pages/instrumentation/InstrumentRegistrationPage'));
+const ChannelMappingPage = lazy(() => import('./pages/instrumentation/ChannelMappingPage'));
+const CalibrationUnitsPage = lazy(() => import('./pages/instrumentation/CalibrationUnitsPage'));
+const InstallationLocationPage = lazy(() => import('./pages/instrumentation/InstallationLocationPage'));
+const TestingCommissioningPage = lazy(() => import('./pages/instrumentation/TestingCommissioningPage'));
+const KmlMappingPage = lazy(() => import('./pages/KmlMappingPage'));
 
 // Sleek skeleton fallback component for lazy-loaded route transitions
 function PageLoader() {
@@ -119,6 +126,12 @@ function MainLayout() {
               <Route path="/alerts" element={<AlarmsPage isDark={false} />} />
               <Route path="/tickets" element={<TicketsPage />} />
               <Route path="/incidents" element={<TicketsPage />} />
+              <Route path="/instrumentation/registration" element={<InstrumentRegistrationPage />} />
+              <Route path="/instrumentation/channel-mapping" element={<ChannelMappingPage />} />
+              <Route path="/instrumentation/calibration" element={<CalibrationUnitsPage />} />
+              <Route path="/instrumentation/installation" element={<InstallationLocationPage />} />
+              <Route path="/instrumentation/commissioning" element={<TestingCommissioningPage />} />
+              <Route path="/kml-mapping" element={<KmlMappingPage />} />
               <Route path="/zero-readings" element={<Navigate to="/devices" replace />} />
               <Route path="/zero" element={<Navigate to="/devices" replace />} />
               <Route path="/zero-calibration" element={<Navigate to="/devices" replace />} />
@@ -163,9 +176,11 @@ function AppContent() {
 export default function App() {
   return (
     <AuthProvider>
-      <Router>
-        <AppContent />
-      </Router>
+      <InstrumentationProvider>
+        <Router>
+          <AppContent />
+        </Router>
+      </InstrumentationProvider>
     </AuthProvider>
   );
 }

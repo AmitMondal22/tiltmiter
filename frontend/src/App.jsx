@@ -19,6 +19,7 @@ const SiteDetailPage = lazy(() => import('./pages/SiteDetailPage'));
 const StructuresPage = lazy(() => import('./pages/StructuresPage'));
 const StructureDetailPage = lazy(() => import('./pages/StructureDetailPage'));
 const DevicesPage = lazy(() => import('./pages/DevicesPage'));
+const DeviceAllocationPage = lazy(() => import('./pages/DeviceAllocationPage'));
 const DeviceConfigurationPage = lazy(() => import('./pages/DeviceConfigurationPage'));
 const DeviceDetailPage = lazy(() => import('./pages/DeviceDetailPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
@@ -119,6 +120,7 @@ function MainLayout() {
               <Route path="/assets/:structureId" element={<StructureDetailPage />} />
               <Route path="/devices" element={<DevicesPage isDark={false} />} />
               <Route path="/devices/registration" element={<DevicesPage isDark={false} />} />
+              <Route path="/devices/allocation" element={<DeviceAllocationPage />} />
               <Route path="/devices/configuration" element={<DeviceConfigurationPage />} />
               <Route path="/devices/:deviceId" element={<DeviceDetailPage />} />
               <Route path="/users" element={<UsersPage isDark={false} />} />

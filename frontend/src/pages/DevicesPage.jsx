@@ -64,6 +64,15 @@ export default function DevicesPage() {
   const [dmsLng, setDmsLng] = useState({ deg: '', min: '', sec: '', dir: 'E' });
 
   const [showOptionalFields, setShowOptionalFields] = useState(false);
+  const [quickReg, setQuickReg] = useState({
+    id: '',
+    serialNumber: '',
+    category: 'Datalogger',
+    deviceModel: 'GNX-GEO8',
+    protocol: 'LoRaWAN',
+    networkIdentity: '',
+  });
+  const [quickSaving, setQuickSaving] = useState(false);
 
   const [formData, setFormData] = useState({
     id: '',
@@ -435,6 +444,49 @@ export default function DevicesPage() {
   };
 
 
+  const handleQuickRegister = async (e) => {
+    e.preventDefault();
+    const trimmedId = String(quickReg.id || '').trim();
+    const trimmedSerial = String(quickReg.serialNumber || '').trim();
+    if (!trimmedId || !trimmedSerial) {
+      setMsg({ type: 'error', text: 'Device name / ID and Serial number are required.' });
+      return;
+    }
+    setQuickSaving(true);
+    try {
+      const payload = {
+        id: trimmedId,
+        name: trimmedId,
+        serialNumber: trimmedSerial,
+        category: quickReg.category || 'Datalogger',
+        deviceModel: quickReg.deviceModel || 'GNX-GEO8',
+        protocol: quickReg.protocol || 'LoRaWAN',
+        communicationType: quickReg.protocol || 'LoRaWAN',
+        networkIdentity: String(quickReg.networkIdentity || '').trim() || null,
+        sleep_count: 15,
+        wake_count: 30,
+        status: 'ONLINE',
+      };
+      const res = await createDevice(payload);
+      const newDev = res?.device || payload;
+      setDevicesList(prev => [...prev, newDev]);
+      setQuickReg({
+        id: '',
+        serialNumber: '',
+        category: 'Datalogger',
+        deviceModel: 'GNX-GEO8',
+        protocol: 'LoRaWAN',
+        networkIdentity: '',
+      });
+      setMsg({ type: 'success', text: `Device ${trimmedId} registered in inventory.` });
+    } catch (err) {
+      setMsg({ type: 'error', text: err.message || 'Error registering device' });
+    } finally {
+      setQuickSaving(false);
+      setTimeout(() => setMsg({ type: '', text: '' }), 3500);
+    }
+  };
+
   return (
     <div className="space-y-4 font-sans text-black">
       {/* Toast */}
@@ -498,6 +550,117 @@ export default function DevicesPage() {
           </button>
         </div>
       </div>
+
+      {/* Inline Device Registration Card (Matches NexaSense Device Registration) */}
+      <form onSubmit={handleQuickRegister} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 text-xs">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+          Register a Device in Inventory
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1">Device name / ID *</label>
+            <input
+              type="text"
+              required
+              value={quickReg.id}
+              onChange={e => setQuickReg({ ...quickReg, id: e.target.value })}
+              placeholder="e.g. GNX-001"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1">Serial number *</label>
+            <input
+              type="text"
+              required
+              value={quickReg.serialNumber}
+              onChange={e => setQuickReg({ ...quickReg, serialNumber: e.target.value })}
+              placeholder="e.g. GNX260001"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1">Category</label>
+            <select
+              value={quickReg.category}
+              onChange={e => setQuickReg({ ...quickReg, category: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            >
+              {DEVICE_CATEGORIES.map(c => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            {(() => {
+              const { Icon, color, bg, border } = getDeviceIconMeta(quickReg.category, quickReg.deviceModel);
+              return (
+                <div className="mt-2 inline-flex items-center gap-2">
+                  <span className={`w-7 h-7 rounded-lg ${bg} border ${border} inline-flex items-center justify-center`}>
+                    <Icon className="w-4 h-4" style={{ color }} />
+                  </span>
+                  <span className="font-semibold text-slate-800">{quickReg.category}</span>
+                </div>
+              );
+            })()}
+          </div>
+
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1">Device model</label>
+            <select
+              value={quickReg.deviceModel}
+              onChange={e => setQuickReg({ ...quickReg, deviceModel: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            >
+              {DEVICE_MODELS.map(m => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1">Protocol</label>
+            <select
+              value={quickReg.protocol}
+              onChange={e => setQuickReg({ ...quickReg, protocol: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            >
+              {DEVICE_PROTOCOLS.map(p => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1">Network identity / DevEUI</label>
+            <input
+              type="text"
+              value={quickReg.networkIdentity}
+              onChange={e => setQuickReg({ ...quickReg, networkIdentity: e.target.value })}
+              placeholder="e.g. 0018B20000000001"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => navigate('/devices/allocation')}
+            className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
+          >
+            Allocate devices →
+          </button>
+          <button
+            type="submit"
+            disabled={quickSaving}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {quickSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>Register device</span>
+          </button>
+        </div>
+      </form>
 
       {/* Devices Table (Summary Card) */}
       {(() => {

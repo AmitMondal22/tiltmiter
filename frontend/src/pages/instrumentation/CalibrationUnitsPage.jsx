@@ -99,24 +99,28 @@ export default function CalibrationUnitsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700 block">Instrument</label>
-            {activeInst && (
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-                <InstrumentIcon type={activeInst.type} size="sm" />
-                <span>{activeInst.id}</span>
-              </div>
-            )}
             <select
               value={selectedId}
               onChange={e => setSelectedId(e.target.value)}
               className={inputCls}
             >
-              {instruments.map(i => (
-                <option key={i.id} value={i.id}>{i.id}</option>
-              ))}
+              {instruments.length === 0 ? (
+                <option value="">No instruments registered</option>
+              ) : (
+                instruments.map(i => (
+                  <option key={i.id} value={i.id}>{i.id}</option>
+                ))
+              )}
             </select>
+            {activeInst && (
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 pt-0.5">
+                <InstrumentIcon type={activeInst.type} size="sm" />
+                <span>{activeInst.id}</span>
+              </div>
+            )}
           </div>
 
-          <div className="space-y-1.5 md:pt-7">
+          <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700 block">Raw input unit</label>
             <input
               type="text"

@@ -52,6 +52,7 @@ const DEVICES_SECTION = {
   icon: Cpu,
   items: [
     { id: 'device-registration', path: '/devices/registration', label: 'Device Registration', icon: PlusSquare },
+    { id: 'device-allocation', path: '/devices/allocation', label: 'Device Allocation', icon: Network },
     { id: 'device-configuration', path: '/devices/configuration', label: 'Device Configuration', icon: Sliders },
   ],
 };
@@ -133,7 +134,8 @@ export default function Sidebar({
     (item.path === '/sites' && (location.pathname.startsWith('/sites') || location.pathname.startsWith('/locations'))) ||
     (item.path === '/structures' && (location.pathname.startsWith('/structures') || location.pathname.startsWith('/assets'))) ||
     (item.path === '/kml-mapping' && location.pathname.startsWith('/kml-mapping')) ||
-    (item.path === '/devices/registration' && (location.pathname === '/devices' || location.pathname.startsWith('/devices/registration') || (location.pathname.startsWith('/devices/') && !location.pathname.startsWith('/devices/configuration')))) ||
+    (item.path === '/devices/registration' && (location.pathname === '/devices' || location.pathname.startsWith('/devices/registration') || (location.pathname.startsWith('/devices/') && !location.pathname.startsWith('/devices/configuration') && !location.pathname.startsWith('/devices/allocation')))) ||
+    (item.path === '/devices/allocation' && location.pathname.startsWith('/devices/allocation')) ||
     (item.path === '/devices/configuration' && location.pathname.startsWith('/devices/configuration')) ||
     (item.path.startsWith('/instrumentation/') && location.pathname.startsWith(item.path)) ||
     (item.path === '/trends' && (location.pathname.startsWith('/trends') || location.pathname.startsWith('/history'))) ||
@@ -258,11 +260,11 @@ export default function Sidebar({
                 <button
                   type="button"
                   onClick={() => setProjectSiteOpen(prev => !prev)}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${projectSiteHasActive ? 'text-blue-700 bg-blue-50/70' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/70'
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${projectSiteHasActive ? 'text-blue-600 bg-blue-50/70 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                     }`}
                 >
-                  <span className="flex items-center gap-2">
-                    <PROJECT_SITE_SECTION.icon className="w-3.5 h-3.5" />
+                  <span className="flex items-center gap-3">
+                    <PROJECT_SITE_SECTION.icon className={`w-4 h-4 ${projectSiteHasActive ? 'text-blue-600' : 'text-slate-500'}`} />
                     <span>{PROJECT_SITE_SECTION.label}</span>
                   </span>
                   {projectSiteOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
@@ -287,11 +289,11 @@ export default function Sidebar({
                 <button
                   type="button"
                   onClick={() => setDevicesOpen(prev => !prev)}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${devicesHasActive ? 'text-blue-700 bg-blue-50/70' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/70'
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${devicesHasActive ? 'text-blue-600 bg-blue-50/70 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                     }`}
                 >
-                  <span className="flex items-center gap-2">
-                    <DEVICES_SECTION.icon className="w-3.5 h-3.5" />
+                  <span className="flex items-center gap-3">
+                    <DEVICES_SECTION.icon className={`w-4 h-4 ${devicesHasActive ? 'text-blue-600' : 'text-slate-500'}`} />
                     <span>{DEVICES_SECTION.label}</span>
                   </span>
                   {devicesOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
@@ -316,11 +318,11 @@ export default function Sidebar({
                 <button
                   type="button"
                   onClick={() => setInstrumentationOpen(prev => !prev)}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${instrumentationHasActive ? 'text-blue-700 bg-blue-50/70' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100/70'
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${instrumentationHasActive ? 'text-blue-600 bg-blue-50/70 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                     }`}
                 >
-                  <span className="flex items-center gap-2">
-                    <INSTRUMENTATION_SECTION.icon className="w-3.5 h-3.5" />
+                  <span className="flex items-center gap-3">
+                    <INSTRUMENTATION_SECTION.icon className={`w-4 h-4 ${instrumentationHasActive ? 'text-blue-600' : 'text-slate-500'}`} />
                     <span>{INSTRUMENTATION_SECTION.label}</span>
                   </span>
                   {instrumentationOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}

@@ -70,7 +70,6 @@ const INSTRUMENTATION_SECTION = {
 };
 
 const BOTTOM_NAV_ITEMS = [
-  { id: 'kml-mapping', path: '/kml-mapping', label: 'KML Mapping', icon: Globe },
   { id: 'assets', path: '/structures', label: 'Assets', icon: Layers },
   { id: 'users', path: '/users', label: 'Manage Users', icon: Users, minRole: 'ORG_ADMIN' },
   { id: 'trends', path: '/trends', label: 'Historical Data', icon: BarChart2 },
@@ -163,8 +162,8 @@ export default function Sidebar({
         }}
         title={item.label}
         className={`w-full flex items-center ${isCompact
-            ? 'justify-center px-2 py-2.5 relative'
-            : `justify-between ${nested ? 'pl-6 pr-3 py-2' : 'px-3.5 py-2.5'}`
+          ? 'justify-center px-2 py-2.5 relative'
+          : `justify-between ${nested ? 'pl-6 pr-3 py-2' : 'px-3.5 py-2.5'}`
           } rounded-xl text-xs font-medium transition-all cursor-pointer ${active
             ? 'bg-blue-50 text-blue-600 font-semibold'
             : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'

@@ -13,12 +13,12 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://localhost:5001',
+        target: 'https://tiltmeter-api.iotblitz.in',
         changeOrigin: true,
         ws: true,
       },
       '/uploads': {
-        target: 'http://localhost:5001',
+        target: 'https://tiltmeter-api.iotblitz.in',
         changeOrigin: true,
       },
     },

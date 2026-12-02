@@ -26,7 +26,8 @@ import {
   CheckSquare,
   Globe,
   Sliders,
-  PlusSquare
+  PlusSquare,
+  Box
 } from 'lucide-react';
 import appLogo from '../assets/logo/logo250x150.png';
 import { formatAssetUrl } from '../api/apiClient';
@@ -71,6 +72,7 @@ const INSTRUMENTATION_SECTION = {
 };
 
 const BOTTOM_NAV_ITEMS = [
+  { id: 'digital-twin', path: '/digital-twin', label: '3D Digital Twin', icon: Box },
   { id: 'assets', path: '/structures', label: 'Assets', icon: Layers },
   { id: 'users', path: '/users', label: 'Manage Users', icon: Users, minRole: 'ORG_ADMIN' },
   { id: 'trends', path: '/trends', label: 'Historical Data', icon: BarChart2 },
@@ -134,6 +136,7 @@ export default function Sidebar({
     (item.path === '/sites' && (location.pathname.startsWith('/sites') || location.pathname.startsWith('/locations'))) ||
     (item.path === '/structures' && (location.pathname.startsWith('/structures') || location.pathname.startsWith('/assets'))) ||
     (item.path === '/kml-mapping' && location.pathname.startsWith('/kml-mapping')) ||
+    (item.path === '/digital-twin' && location.pathname.startsWith('/digital-twin')) ||
     (item.path === '/devices/registration' && (location.pathname === '/devices' || location.pathname.startsWith('/devices/registration') || (location.pathname.startsWith('/devices/') && !location.pathname.startsWith('/devices/configuration') && !location.pathname.startsWith('/devices/allocation')))) ||
     (item.path === '/devices/allocation' && location.pathname.startsWith('/devices/allocation')) ||
     (item.path === '/devices/configuration' && location.pathname.startsWith('/devices/configuration')) ||

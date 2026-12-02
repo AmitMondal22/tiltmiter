@@ -12,6 +12,14 @@ export default defineConfig({
   ],
   server: {
     proxy: {
+      // '/api/digital-twins': {
+      //   target: 'http://localhost:5001',
+      //   changeOrigin: true,
+      // },
+      // '/uploads/digital_twins': {
+      //   target: 'http://localhost:5001',
+      //   changeOrigin: true,
+      // },
       '/api': {
         target: 'https://tiltmeter-api.iotblitz.in',
         changeOrigin: true,

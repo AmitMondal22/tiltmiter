@@ -680,5 +680,55 @@ export async function clearAllTickets() {
   });
 }
 
+// ─── Digital Twins (3D GLB Models & JSONB Mapped Sensors) ──────────────────────
+/*
+export async function getDigitalTwins() {
+  return await request('/digital-twins');
+}
+
+export async function getDigitalTwin(id) {
+  return await request(`/digital-twins/${id}`);
+}
+
+export async function createDigitalTwin(data) {
+  return await request('/digital-twins', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateDigitalTwin(id, data) {
+  return await request(`/digital-twins/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateDigitalTwinDevices(id, devices) {
+  return await request(`/digital-twins/${id}/devices`, {
+    method: 'PATCH',
+    body: JSON.stringify({ devices }),
+  });
+}
+
+export async function uploadDigitalTwinGlb(id, file) {
+  return await request(`/digital-twins/${id}/glb`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'model/gltf-binary',
+      'X-File-Name': encodeURIComponent(file?.name || 'model.glb'),
+    },
+    body: file,
+  });
+}
+
+export async function deleteDigitalTwin(id) {
+  return await request(`/digital-twins/${id}`, {
+    method: 'DELETE',
+  });
+}
+*/
+
+
 
 

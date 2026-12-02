@@ -16,7 +16,9 @@ import { getSiteStructures, getSiteDevices, isDeviceInSite } from '../utils/site
 import { formatHHMM, formatFullDateTime } from '../utils/dateHelper';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import UnifiedTelemetryChart from './UnifiedTelemetryChart';
-import MultiDeviceAreaInspector from './MultiDeviceAreaInspector';
+import MergedSensorDataDrawer from './MergedSensorDataDrawer';
+import InSarFormatCard from './InSarFormatCard';
+import { getInsarColor } from '../utils/insarParser';
 
 // Free, open map styles requiring NO API Key
 const MAP_STYLES = {
@@ -299,6 +301,15 @@ export default function LocationMapView({
   layerVisibility = null,
   hideLeftZoomStack = false,
   uploadedLayers = [],
+  showVectorArrows = false,
+  showMergedDrawer = false,
+  onCloseMergedDrawer = null,
+  showInsar = false,
+  insarMetric = 'velocity',
+  insarPoints = [],
+  insarTelemetryByDevice = {},
+  insarFeedBand = null,
+  onFeedInsarPoint = null,
 }) {
   const navigate = useNavigate();
   const mapContainerRef = useRef(null);
@@ -317,6 +328,7 @@ export default function LocationMapView({
   const [rectMatchedDevices, setRectMatchedDevices] = useState([]);
   const [toolPolygonPoints, setToolPolygonPoints] = useState([]);
   const [toolPolygonMatchedDevices, setToolPolygonMatchedDevices] = useState([]);
+  const [areaUploadedFeatures, setAreaUploadedFeatures] = useState([]);
   const [areaSelectionSource, setAreaSelectionSource] = useState(null); // 'rect' | 'polygon' | null
   const [toolSvgTick, setToolSvgTick] = useState(0);
   const [locateNotice, setLocateNotice] = useState('');
@@ -333,11 +345,16 @@ export default function LocationMapView({
     [areaSelectedDevices]
   );
 
+  const isAreaDrawerOpen =
+    areaSelectionSource !== null &&
+    (areaSelectedDevices.length > 0 || areaUploadedFeatures.length > 0);
+
   const clearAreaSelection = () => {
     setRectMatchedDevices([]);
     setSavedRectGeoBounds(null);
     setToolPolygonPoints([]);
     setToolPolygonMatchedDevices([]);
+    setAreaUploadedFeatures([]);
     setAreaSelectionSource(null);
   };
 
@@ -364,6 +381,21 @@ export default function LocationMapView({
   const [inspectorChartData, setInspectorChartData] = useState([]);
   const [inspectorChartLoading, setInspectorChartLoading] = useState(false);
   const [alertRulesList, setAlertRulesList] = useState([]);
+  const [selectedInsarFormatItem, setSelectedInsarFormatItem] = useState(null);
+  const showInsarRef = useRef(showInsar);
+  const insarPointsRef = useRef(insarPoints);
+  const insarMetricRef = useRef(insarMetric);
+  const insarCanvasRef = useRef(null);
+  const projectedInsarRef = useRef([]);
+  const insarUpdaterRef = useRef(null);
+  const prevShowInsarRef = useRef(false);
+  const insarFeedBandRef = useRef(insarFeedBand);
+  const onFeedInsarPointRef = useRef(onFeedInsarPoint);
+  useEffect(() => { showInsarRef.current = showInsar; }, [showInsar]);
+  useEffect(() => { insarPointsRef.current = insarPoints; }, [insarPoints]);
+  useEffect(() => { insarMetricRef.current = insarMetric; }, [insarMetric]);
+  useEffect(() => { insarFeedBandRef.current = insarFeedBand; }, [insarFeedBand]);
+  useEffect(() => { onFeedInsarPointRef.current = onFeedInsarPoint; }, [onFeedInsarPoint]);
 
   useEffect(() => {
     if ((!selectedDevice && areaSelectedDevices.length === 0) || alertRulesList.length > 0) return;
@@ -372,7 +404,7 @@ export default function LocationMapView({
         const list = res?.rules || (Array.isArray(res) ? res : []);
         setAlertRulesList(list);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [selectedDevice, areaSelectedDevices.length]);
 
   // Fetch last 24h Tilt X / Y telemetry whenever a device is selected in the Sensor Node Inspector
@@ -557,7 +589,7 @@ export default function LocationMapView({
     setSelectedDevice(null);
     try {
       mapContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    } catch {}
+    } catch { }
     const map = mapInstanceRef.current;
     if (map) {
       const [lng, lat] = getDeviceCoordinates(editingDevice);
@@ -628,7 +660,7 @@ export default function LocationMapView({
     };
   }, [devices]);
 
-  
+
   // Helper to reliably compute site coordinates with attached device fallback
   const getSiteCoordinates = (site) => {
     let lat = parseFloat(site.latitude);
@@ -738,19 +770,26 @@ export default function LocationMapView({
       }
 
       updateStructurePolygonsLayer();
+      insarUpdaterRef.current?.();
     });
 
     map.on('style.load', () => {
       updateStructurePolygonsLayer();
       syncPolygonSvg();
+      insarUpdaterRef.current?.();
     });
 
     map.on('move', syncPolygonSvg);
     map.on('resize', syncPolygonSvg);
 
-    const bumpToolOverlay = () => setToolSvgTick(t => t + 1);
+    const bumpToolOverlay = () => {
+      setToolSvgTick(t => t + 1);
+      insarUpdaterRef.current?.();
+    };
     map.on('move', bumpToolOverlay);
     map.on('zoom', bumpToolOverlay);
+    map.on('pitch', bumpToolOverlay);
+    map.on('rotate', bumpToolOverlay);
     map.on('resize', bumpToolOverlay);
 
     return () => {
@@ -783,7 +822,7 @@ export default function LocationMapView({
             map.setLayoutProperty(l.id, 'visibility', bgVis);
           }
         });
-      } catch (e) {}
+      } catch (e) { }
     }
     if (map && typeof layerVisibility.overlays === 'boolean') {
       try {
@@ -791,7 +830,7 @@ export default function LocationMapView({
         ['structure-polygons-fill', 'structure-polygons-outline'].forEach(lid => {
           if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', ovVis);
         });
-      } catch (e) {}
+      } catch (e) { }
     }
   }, [layerVisibility]);
 
@@ -860,25 +899,27 @@ export default function LocationMapView({
         if (typeof map.setProjection === 'function') {
           map.setProjection({ type: isGlobe ? 'globe' : 'mercator' });
         }
-      } catch (e) {}
+      } catch (e) { }
 
       if (isTerrain && map.getSource('terrain-dem')) {
         try {
           map.setTerrain({ source: 'terrain-dem', exaggeration: 1.5 });
-        } catch (e) {}
+        } catch (e) { }
       } else {
         try {
           map.setTerrain(null);
-        } catch (e) {}
+        } catch (e) { }
       }
 
       updateHeatmapLayer();
       updateStructurePolygonsLayer();
+      insarUpdaterRef.current?.();
     });
 
     map.on('style.load', () => {
       updateStructurePolygonsLayer();
       syncPolygonSvg();
+      insarUpdaterRef.current?.();
     });
 
     map.on('move', syncPolygonSvg);
@@ -893,7 +934,7 @@ export default function LocationMapView({
       if (typeof map.setProjection === 'function') {
         map.setProjection({ type: isGlobe ? 'globe' : 'mercator' });
       }
-    } catch (e) {}
+    } catch (e) { }
   }, [isGlobe]);
 
   // 4. Handle 3D Terrain
@@ -906,7 +947,7 @@ export default function LocationMapView({
       } else {
         map.setTerrain(null);
       }
-    } catch (e) {}
+    } catch (e) { }
   }, [isTerrain]);
 
   // 5. Handle 3D Tilt Pitch
@@ -1014,6 +1055,53 @@ export default function LocationMapView({
     });
   }, [devices, sites, structures, alarms, selectedSiteId, statusFilter, alertSeverityFilter, searchQuery]);
 
+  // Clear open InSAR format card when InSAR mode turns OFF; inspect clicked scatterer dot when active
+  useEffect(() => {
+    const justTurnedOff = !showInsar && prevShowInsarRef.current;
+    prevShowInsarRef.current = showInsar;
+    if (justTurnedOff) {
+      Promise.resolve().then(() => setSelectedInsarFormatItem(null));
+    }
+  }, [showInsar]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !showInsar) return;
+    const canvas = map.getCanvas();
+    if (canvas) canvas.style.cursor = insarFeedBand ? 'crosshair' : '';
+
+    const onMapInspectOrFeedClick = (e) => {
+      if (insarFeedBandRef.current) {
+        if (e?.lngLat) {
+          onFeedInsarPointRef.current?.(e.lngLat.lng, e.lngLat.lat);
+        }
+        return;
+      }
+      if (activeTool !== 'select' && activeTool !== 'locate') return;
+      const clickX = e.point?.x;
+      const clickY = e.point?.y;
+      if (clickX === undefined || clickY === undefined) return;
+      let best = null;
+      let bestDist = 11;
+      for (const item of projectedInsarRef.current) {
+        const d = Math.hypot(item.x - clickX, item.y - clickY);
+        if (d < bestDist) {
+          bestDist = d;
+          best = item.point;
+        }
+      }
+      if (best) {
+        setSelectedDevice(null);
+        setSelectedInsarFormatItem({ kind: 'insar', data: best });
+      }
+    };
+    map.on('click', onMapInspectOrFeedClick);
+    return () => {
+      map.off('click', onMapInspectOrFeedClick);
+      if (canvas) canvas.style.cursor = '';
+    };
+  }, [showInsar, activeTool, insarFeedBand]);
+
   // 6b. Interactive MapSidebar tools (search, locate, measure, rect, polygon)
   useEffect(() => {
     const map = mapInstanceRef.current;
@@ -1097,13 +1185,19 @@ export default function LocationMapView({
             const [lng, lat] = getDeviceCoordinates(dev);
             return lng >= sw.lng && lng <= ne.lng && lat >= sw.lat && lat <= ne.lat;
           });
+          const featInBox = (c) => c[0] >= sw.lng && c[0] <= ne.lng && c[1] >= sw.lat && c[1] <= ne.lat;
+          const matchedUploads = visibleUploadedFeatures.filter(f => {
+            const g = f.geometry;
+            if (!g) return false;
+            if (g.type === 'Point') return featInBox(g.coordinates);
+            if (g.type === 'LineString') return g.coordinates.some(featInBox);
+            if (g.type === 'Polygon') return g.coordinates[0]?.some(featInBox);
+            return false;
+          });
           setAreaSelectionSource('rect');
           setRectMatchedDevices(hits);
-          if (hits.length === 1) {
-            setSelectedDevice(hits[0]);
-          } else if (hits.length > 1) {
-            setSelectedDevice(null);
-          }
+          setAreaUploadedFeatures(matchedUploads);
+          setSelectedDevice(null);
         }
       };
 
@@ -1128,8 +1222,7 @@ export default function LocationMapView({
           setToolPolygonPoints(prev => {
             const next = [...prev, pt];
             if (next.length >= 3) {
-              const inside = filteredDevices.filter(dev => {
-                const [lng, lat] = getDeviceCoordinates(dev);
+              const ptInPoly = (lng, lat) => {
                 let inPoly = false;
                 for (let i = 0, j = next.length - 1; i < next.length; j = i++) {
                   const [xi, yi] = next[i];
@@ -1138,14 +1231,23 @@ export default function LocationMapView({
                   if (intersect) inPoly = !inPoly;
                 }
                 return inPoly;
+              };
+              const inside = filteredDevices.filter(dev => {
+                const [lng, lat] = getDeviceCoordinates(dev);
+                return ptInPoly(lng, lat);
+              });
+              const matchedUploads = visibleUploadedFeatures.filter(f => {
+                const g = f.geometry;
+                if (!g) return false;
+                if (g.type === 'Point') return ptInPoly(g.coordinates[0], g.coordinates[1]);
+                if (g.type === 'LineString') return g.coordinates.some(c => ptInPoly(c[0], c[1]));
+                if (g.type === 'Polygon') return g.coordinates[0]?.some(c => ptInPoly(c[0], c[1]));
+                return false;
               });
               setAreaSelectionSource('polygon');
               setToolPolygonMatchedDevices(inside);
-              if (inside.length === 1) {
-                setSelectedDevice(inside[0]);
-              } else if (inside.length > 1) {
-                setSelectedDevice(null);
-              }
+              setAreaUploadedFeatures(matchedUploads);
+              setSelectedDevice(null);
             }
             return next;
           });
@@ -1158,7 +1260,7 @@ export default function LocationMapView({
     }
 
     return undefined;
-  }, [activeTool, filteredDevices]);
+  }, [activeTool, filteredDevices, visibleUploadedFeatures]);
 
   const parsePolygonPoints = (raw) => {
     let arr = raw;
@@ -1225,10 +1327,10 @@ export default function LocationMapView({
     const visibleStructures = curSiteId === 'ALL'
       ? curStructures
       : curStructures.filter(st =>
-          validSiteIds.has(String(st.siteId || '')) ||
-          validSiteIds.has(String(st.site?.id || '')) ||
-          validSiteIds.has(String(st.site?.siteId || ''))
-        );
+        validSiteIds.has(String(st.siteId || '')) ||
+        validSiteIds.has(String(st.site?.id || '')) ||
+        validSiteIds.has(String(st.site?.siteId || ''))
+      );
 
     const savedFeatures = visibleStructures
       .map(st => {
@@ -1384,10 +1486,10 @@ export default function LocationMapView({
     const visibleStructures = curSiteId === 'ALL'
       ? curStructures
       : curStructures.filter(st =>
-          validSiteIds.has(String(st.siteId || '')) ||
-          validSiteIds.has(String(st.site?.id || '')) ||
-          validSiteIds.has(String(st.site?.siteId || ''))
-        );
+        validSiteIds.has(String(st.siteId || '')) ||
+        validSiteIds.has(String(st.site?.id || '')) ||
+        validSiteIds.has(String(st.site?.siteId || ''))
+      );
 
     const saved = visibleStructures
       .map(st => {
@@ -1540,6 +1642,91 @@ export default function LocationMapView({
     updateHeatmapLayer();
   }, [showHeatmap, devices, filteredDevices, sites, selectedSiteId]);
 
+  // 7b. Render Atlas InSAR Scatterers & Value-Colored Isolines Blanket on crisp 2D Canvas Overlay
+  useEffect(() => {
+    const HEX_TO_RGB = {
+      '#1e3a8a': '30, 58, 138',
+      '#60a5fa': '96, 165, 250',
+      '#38bdf8': '56, 189, 248',
+      '#22c55e': '34, 197, 94',
+      '#facc15': '250, 204, 21',
+      '#f97316': '249, 115, 22',
+      '#dc2626': '220, 38, 38',
+    };
+
+    const drawInsarCanvas = () => {
+      const canvas = insarCanvasRef.current;
+      const map = mapInstanceRef.current;
+      if (!canvas) return;
+
+      const parent = canvas.parentElement;
+      const w = parent?.clientWidth || canvas.clientWidth || 0;
+      const h = parent?.clientHeight || canvas.clientHeight || 0;
+      if (w === 0 || h === 0) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      const pts = insarPointsRef.current;
+      if (!map || !showInsarRef.current || !Array.isArray(pts) || pts.length === 0) {
+        projectedInsarRef.current = [];
+        return;
+      }
+
+      const zoom = map.getZoom();
+      const blurRadius = Math.max(12, Math.min(42, (zoom - 8.5) * 4.5));
+      const dotRadius = Math.max(2.3, Math.min(4.8, (zoom - 8.5) * 0.45));
+      const metricKey = insarMetricRef.current;
+
+      const visible = [];
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        const p = map.project([pt.lng, pt.lat]);
+        if (p.x < -60 || p.x > w + 60 || p.y < -60 || p.y > h + 60) continue;
+        const val = metricKey === 'velocity' ? Number(pt.velocity ?? 0) : Number(pt.losDisp ?? 0);
+        const color = getInsarColor(val);
+        visible.push({ x: p.x, y: p.y, color, rgb: HEX_TO_RGB[color] || '34, 197, 94', point: pt });
+      }
+      projectedInsarRef.current = visible;
+
+      // Pass 1: Continuous translucent value-colored isoline contour shading across terrain
+      for (let i = 0; i < visible.length; i++) {
+        const item = visible[i];
+        const grad = ctx.createRadialGradient(item.x, item.y, 0, item.x, item.y, blurRadius);
+        grad.addColorStop(0, `rgba(${item.rgb}, 0.28)`);
+        grad.addColorStop(0.55, `rgba(${item.rgb}, 0.14)`);
+        grad.addColorStop(1, `rgba(${item.rgb}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(item.x, item.y, blurRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Pass 2: Sharp white-bordered PS-InSAR scatterer dots on top
+      ctx.lineWidth = 0.85;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      for (let i = 0; i < visible.length; i++) {
+        const item = visible[i];
+        ctx.fillStyle = item.color;
+        ctx.beginPath();
+        ctx.arc(item.x, item.y, dotRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    };
+
+    insarUpdaterRef.current = drawInsarCanvas;
+    drawInsarCanvas();
+  }, [showInsar, insarPoints, insarMetric]);
+
   // 8. Render Site & Device Markers
   useEffect(() => {
     const map = mapInstanceRef.current;
@@ -1652,10 +1839,10 @@ export default function LocationMapView({
     const visibleStructures = selectedSiteId === 'ALL'
       ? structures
       : structures.filter(st =>
-          String(st.siteId || '') === String(selectedSiteId) ||
-          String(st.site?.id || '') === String(selectedSiteId) ||
-          String(st.site?.siteId || '') === String(selectedSiteId)
-        );
+        String(st.siteId || '') === String(selectedSiteId) ||
+        String(st.site?.id || '') === String(selectedSiteId) ||
+        String(st.site?.siteId || '') === String(selectedSiteId)
+      );
 
     visibleStructures.forEach(st => {
       let lat = parseFloat(st.latitude);
@@ -1806,8 +1993,21 @@ export default function LocationMapView({
         if (enableDeviceDrag && dragMode) {
           setSelectedDragDevice(dev);
           setSelectedDevice(null);
+        } else if (showInsarRef.current) {
+          clearAreaSelection();
+          setSelectedDevice(null);
+          const sObj = sites.find(s => String(s.id) === String(dev.siteId) || String(s.siteId) === String(dev.siteId));
+          const stObj = structures.find(st => String(st.id) === String(dev.structureId));
+          setSelectedInsarFormatItem({
+            kind: 'device',
+            data: dev,
+            siteName: sObj?.name || dev.siteId || 'Standalone',
+            structureName: stObj?.name || dev.structureType || '--',
+          });
+          map.flyTo({ center: [lng, lat], zoom: 16.5, pitch: is3D ? 55 : 0, duration: 1000 });
         } else {
           clearAreaSelection();
+          setSelectedInsarFormatItem(null);
           setSelectedDevice(dev);
           map.flyTo({ center: [lng, lat], zoom: 16.5, pitch: is3D ? 55 : 0, duration: 1000 });
         }
@@ -1872,7 +2072,7 @@ export default function LocationMapView({
         });
         initialBoundsFittedRef.current = true;
         lastFittedKeyRef.current = fitKey;
-      } catch (e) {}
+      } catch (e) { }
     }
   }, [filteredSites, filteredDevices, structures, dragMode, pendingMoves, editingDevice, selectedDragDevice, pointOnlyMarkers, areaSelectedIds]);
 
@@ -1913,10 +2113,10 @@ export default function LocationMapView({
   const activeLocationDevices = selectedSiteId === 'ALL'
     ? devices.filter(d => Boolean(d.siteId || d.structureId))
     : devices.filter(d => {
-        if (!d.siteId && !d.structureId) return false;
-        const targetSite = sites.find(s => String(s.id || s.siteId) === String(selectedSiteId)) || { id: selectedSiteId };
-        return isDeviceInSite(d, targetSite, structures);
-      });
+      if (!d.siteId && !d.structureId) return false;
+      const targetSite = sites.find(s => String(s.id || s.siteId) === String(selectedSiteId)) || { id: selectedSiteId };
+      return isDeviceInSite(d, targetSite, structures);
+    });
 
   const locOnlineCount = activeLocationDevices.filter(d => (d.status || 'ONLINE') === 'ONLINE').length;
   const locOfflineCount = activeLocationDevices.length - locOnlineCount;
@@ -1961,11 +2161,11 @@ export default function LocationMapView({
   };
 
   const renderSearchAndDropdowns = (insideMap = false) => (
-    <div className={`flex flex-wrap items-center ${insideMap ? 'gap-1 bg-slate-900/80 backdrop-blur-md p-1 rounded-xl border border-white/15 shadow-lg' : 'gap-2 flex-1 min-w-[280px]'}`}>
+    <div className={`flex flex-wrap items-center ${insideMap ? 'gap-1 bg-white/95 backdrop-blur-md p-1 rounded-xl border border-slate-200 shadow-lg' : 'gap-2 flex-1 min-w-[280px]'}`}>
       {/* Search Input + Search Button */}
       <form onSubmit={handleSearchSubmit} className="flex items-center gap-1">
         <div className={`relative ${insideMap ? 'w-[115px] sm:w-[140px]' : 'min-w-[165px] max-w-[230px]'}`}>
-          <Search className={`${insideMap ? 'w-3 h-3 left-2 text-white' : 'w-3.5 h-3.5 left-2.5 text-slate-400'} absolute top-1/2 -translate-y-1/2`} />
+          <Search className={`${insideMap ? 'w-3 h-3 left-2 text-black' : 'w-3.5 h-3.5 left-2.5 text-slate-400'} absolute top-1/2 -translate-y-1/2`} />
           <input
             ref={searchInputRef}
             type="text"
@@ -1975,11 +2175,10 @@ export default function LocationMapView({
               if (!e.target.value.trim()) setSearchQuery('');
             }}
             placeholder="Search..."
-            className={`w-full border font-medium focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs ${
-              insideMap
-                ? 'h-7 pl-6 pr-5 rounded-lg text-[11px] bg-slate-800/90 border-white/15 text-white placeholder-white/80'
-                : 'pl-8 pr-6 py-1.5 rounded-xl text-xs bg-white border-slate-200 text-slate-900'
-            }`}
+            className={`w-full border font-medium focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs ${insideMap
+              ? 'h-7 pl-6 pr-5 rounded-lg text-[11px] bg-white border-slate-200 text-black placeholder-slate-500'
+              : 'pl-8 pr-6 py-1.5 rounded-xl text-xs bg-white border-slate-200 text-slate-900'
+              }`}
           />
           {searchInput && (
             <button
@@ -1988,7 +2187,7 @@ export default function LocationMapView({
                 setSearchInput('');
                 setSearchQuery('');
               }}
-              className={`absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer ${insideMap ? 'text-white hover:text-white' : 'text-slate-400 hover:text-slate-700'}`}
+              className={`absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer ${insideMap ? 'text-slate-600 hover:text-black' : 'text-slate-400 hover:text-slate-700'}`}
               title="Clear search"
             >
               <X className="w-3 h-3" />
@@ -1997,9 +2196,8 @@ export default function LocationMapView({
         </div>
         <button
           type="submit"
-          className={`bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-2xs transition-colors cursor-pointer flex items-center justify-center gap-1 ${
-            insideMap ? 'w-7 h-7 p-0 rounded-lg' : 'px-2.5 py-1.5 rounded-xl text-xs'
-          }`}
+          className={`bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-2xs transition-colors cursor-pointer flex items-center justify-center gap-1 ${insideMap ? 'w-7 h-7 p-0 rounded-lg' : 'px-2.5 py-1.5 rounded-xl text-xs'
+            }`}
           title="Search on map"
         >
           <Search className="w-3.5 h-3.5" />
@@ -2012,16 +2210,15 @@ export default function LocationMapView({
         <select
           value={selectedSiteId}
           onChange={e => handleSiteSelect(e.target.value)}
-          className={`border font-bold focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs cursor-pointer ${
-            insideMap
-              ? 'h-7 px-1.5 rounded-lg text-[11px] max-w-[115px] bg-slate-800/90 border-white/15 text-white'
-              : 'px-2.5 py-1.5 rounded-xl text-xs bg-white border-slate-200 text-slate-900'
-          }`}
+          className={`border font-bold focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs cursor-pointer ${insideMap
+            ? 'h-7 px-1.5 rounded-lg text-[11px] max-w-[115px] bg-white border-slate-200 text-black'
+            : 'px-2.5 py-1.5 rounded-xl text-xs bg-white border-slate-200 text-slate-900'
+            }`}
           title="Select Location"
         >
-          <option value="ALL" className={insideMap ? 'bg-slate-900 text-white' : ''}>All Locations ({sites.length})</option>
+          <option value="ALL" className={insideMap ? 'bg-white text-black' : ''}>All Locations ({sites.length})</option>
           {sites.map(s => (
-            <option key={s.id || s.siteId} value={s.id || s.siteId} className={insideMap ? 'bg-slate-900 text-white' : ''}>
+            <option key={s.id || s.siteId} value={s.id || s.siteId} className={insideMap ? 'bg-white text-black' : ''}>
               {s.name}
             </option>
           ))}
@@ -2033,20 +2230,18 @@ export default function LocationMapView({
         <select
           value={statusFilter}
           onChange={e => setStatusFilter(e.target.value)}
-          className={`border font-bold focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs cursor-pointer ${
-            insideMap ? 'h-7 px-1.5 rounded-lg text-[11px] max-w-[108px]' : 'px-2.5 py-1.5 rounded-xl text-xs'
-          } ${
-            statusFilter === 'ALERT'
-              ? insideMap ? 'bg-rose-900/90 border-rose-400/50 text-white' : 'bg-rose-50 border-rose-300 text-rose-800'
+          className={`border font-bold focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs cursor-pointer ${insideMap ? 'h-7 px-1.5 rounded-lg text-[11px] max-w-[108px]' : 'px-2.5 py-1.5 rounded-xl text-xs'
+            } ${statusFilter === 'ALERT'
+              ? 'bg-rose-50 border-rose-300 text-rose-800'
               : statusFilter === 'NORMAL'
-              ? insideMap ? 'bg-emerald-900/90 border-emerald-400/50 text-white' : 'bg-emerald-50 border-emerald-300 text-emerald-800'
-              : insideMap ? 'bg-slate-800/90 border-white/15 text-white' : 'bg-white border-slate-200 text-slate-900'
-          }`}
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                : insideMap ? 'bg-white border-slate-200 text-black' : 'bg-white border-slate-200 text-slate-900'
+            }`}
           title="Filter Devices (All / Alert / Normal)"
         >
-          <option value="ALL" className={insideMap ? 'bg-slate-900 text-white' : ''}>Devices ({assignedDevices.length})</option>
-          <option value="ALERT" className={insideMap ? 'bg-slate-900 text-white' : ''}>Alert ({alertDeviceCount})</option>
-          <option value="NORMAL" className={insideMap ? 'bg-slate-900 text-white' : ''}>Normal ({normalDeviceCount})</option>
+          <option value="ALL" className={insideMap ? 'bg-white text-black' : ''}>Devices ({assignedDevices.length})</option>
+          <option value="ALERT" className={insideMap ? 'bg-white text-black' : ''}>Alert ({alertDeviceCount})</option>
+          <option value="NORMAL" className={insideMap ? 'bg-white text-black' : ''}>Normal ({normalDeviceCount})</option>
         </select>
       </div>
     </div>
@@ -2074,9 +2269,9 @@ export default function LocationMapView({
     const el = mapWrapperRef.current;
     if (!el) return;
     if (!document.fullscreenElement) {
-      el.requestFullscreen?.().catch(() => {});
+      el.requestFullscreen?.().catch(() => { });
     } else {
-      document.exitFullscreen?.().catch(() => {});
+      document.exitFullscreen?.().catch(() => { });
     }
   };
 
@@ -2132,119 +2327,116 @@ export default function LocationMapView({
     >
       {/* Top Controls Bar (shown only when controlsInsideMap is false) */}
       {!controlsInsideMap && (
-      <div className="p-3 border-b border-slate-200 bg-slate-50/90 backdrop-blur-md flex flex-wrap items-center justify-between gap-2.5 text-xs z-10">
-        {/* Left: Search & Dropdowns */}
-        {renderSearchAndDropdowns(false)}
+        <div className="p-3 border-b border-slate-200 bg-slate-50/90 backdrop-blur-md flex flex-wrap items-center justify-between gap-2.5 text-xs z-10">
+          {/* Left: Search & Dropdowns */}
+          {renderSearchAndDropdowns(false)}
 
-        {/* Right: MapLibre 3D & Layer Controls (Satellite, Street, Topo, 3D Globe, Terrain, Heatmap) */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {/* Layer Switcher */}
-          <div className="flex items-center bg-white border border-slate-200 rounded-xl p-0.5 shadow-2xs">
-            {Object.entries(MAP_STYLES).map(([key, styleObj]) => (
-              <button
-                key={key}
-                onClick={() => setMapType(key)}
-                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all cursor-pointer ${
-                  mapType === key ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {styleObj.name}
-              </button>
-            ))}
-          </div>
+          {/* Right: MapLibre 3D & Layer Controls (Satellite, Street, Topo, 3D Globe, Terrain, Heatmap) */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {/* Layer Switcher */}
+            <div className="flex items-center bg-white border border-slate-200 rounded-xl p-0.5 shadow-2xs">
+              {Object.entries(MAP_STYLES).map(([key, styleObj]) => (
+                <button
+                  key={key}
+                  onClick={() => setMapType(key)}
+                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all cursor-pointer ${mapType === key ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                >
+                  {styleObj.name}
+                </button>
+              ))}
+            </div>
 
-          {/* 3D Tilt Pitch Toggle */}
-          <button
-            onClick={() => setIs3D(!is3D)}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-bold text-[11px] shadow-2xs transition-all cursor-pointer ${
-              is3D
+            {/* 3D Tilt Pitch Toggle */}
+            <button
+              onClick={() => setIs3D(!is3D)}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-bold text-[11px] shadow-2xs transition-all cursor-pointer ${is3D
                 ? 'bg-blue-50 text-blue-700 border-blue-300'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-            }`}
-            title="Toggle 3D Oblique Perspective (55° Pitch)"
-          >
-            <Compass className="w-3.5 h-3.5 text-blue-600" />
-            <span>{is3D ? '3D View (55°)' : '2D (Top Down)'}</span>
-          </button>
+                }`}
+              title="Toggle 3D Oblique Perspective (55° Pitch)"
+            >
+              <Compass className="w-3.5 h-3.5 text-blue-600" />
+              <span>{is3D ? '3D View (55°)' : '2D (Top Down)'}</span>
+            </button>
 
-          {/* Interactive 3D Globe Toggle */}
-          <button
-            onClick={() => setIsGlobe(!isGlobe)}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-bold text-[11px] shadow-2xs transition-all cursor-pointer ${
-              isGlobe
+            {/* Interactive 3D Globe Toggle */}
+            <button
+              onClick={() => setIsGlobe(!isGlobe)}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-bold text-[11px] shadow-2xs transition-all cursor-pointer ${isGlobe
                 ? 'bg-purple-50 text-purple-700 border-purple-300'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-            }`}
-            title="Toggle 3D Earth Globe Projection"
-          >
-            <Globe className="w-3.5 h-3.5 text-purple-600" />
-            <span>{isGlobe ? '3D Globe' : 'Mercator'}</span>
-          </button>
+                }`}
+              title="Toggle 3D Earth Globe Projection"
+            >
+              <Globe className="w-3.5 h-3.5 text-purple-600" />
+              <span>{isGlobe ? '3D Globe' : 'Mercator'}</span>
+            </button>
 
-          {/* 3D Terrain DEM Toggle */}
-          <button
-            onClick={() => setIsTerrain(!isTerrain)}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-bold text-[11px] shadow-2xs transition-all cursor-pointer ${
-              isTerrain
+            {/* 3D Terrain DEM Toggle */}
+            <button
+              onClick={() => setIsTerrain(!isTerrain)}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-bold text-[11px] shadow-2xs transition-all cursor-pointer ${isTerrain
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-            }`}
-            title="Toggle 3D Elevation Terrain Mesh"
-          >
-            <Mountain className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Terrain {isTerrain ? 'ON' : 'OFF'}</span>
-          </button>
+                }`}
+              title="Toggle 3D Elevation Terrain Mesh"
+            >
+              <Mountain className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Terrain {isTerrain ? 'ON' : 'OFF'}</span>
+            </button>
 
-          {/* Displacement Heatmap Toggle */}
-          <button
-            onClick={() => setShowHeatmap(!showHeatmap)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-[11px] shadow-2xs transition-all cursor-pointer ${
-              showHeatmap
+            {/* Displacement Heatmap Toggle */}
+            <button
+              onClick={() => setShowHeatmap(!showHeatmap)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-[11px] shadow-2xs transition-all cursor-pointer ${showHeatmap
                 ? 'bg-orange-600 text-white border-orange-600 shadow-xs ring-2 ring-orange-300'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-            }`}
-            title="Toggle Inclinometer Ground Movement Heatmap"
-          >
-            <Flame className={`w-3.5 h-3.5 ${showHeatmap ? 'text-white' : 'text-orange-600'}`} />
-            <span>Heatmap</span>
-          </button>
+                }`}
+              title="Toggle Inclinometer Ground Movement Heatmap"
+            >
+              <Flame className={`w-3.5 h-3.5 ${showHeatmap ? 'text-white' : 'text-orange-600'}`} />
+              <span>Heatmap</span>
+            </button>
 
-          {/* Move All Device Pins Toggle (default OFF, when enabled by parent) */}
-          {enableDeviceDrag && (
-            <button
-              type="button"
-              onClick={() => setDragMode(!dragMode)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-[11px] shadow-2xs transition-all cursor-pointer ${
-                dragMode
+            {/* Move All Device Pins Toggle (default OFF, when enabled by parent) */}
+            {enableDeviceDrag && (
+              <button
+                type="button"
+                onClick={() => setDragMode(!dragMode)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-[11px] shadow-2xs transition-all cursor-pointer ${dragMode
                   ? 'bg-blue-600 text-white border-blue-600 shadow-xs ring-2 ring-blue-300'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
-              title="Enable or disable dragging device pins on the map"
-            >
-              <MapPin className={`w-3.5 h-3.5 ${dragMode ? 'text-white' : 'text-blue-600'}`} />
-              <span>{dragMode ? 'Location Drag: ON' : 'Location Drag: OFF'}</span>
-            </button>
-          )}
+                  }`}
+                title="Enable or disable dragging device pins on the map"
+              >
+                <MapPin className={`w-3.5 h-3.5 ${dragMode ? 'text-white' : 'text-blue-600'}`} />
+                <span>{dragMode ? 'Location Drag: ON' : 'Location Drag: OFF'}</span>
+              </button>
+            )}
 
-          {/* Toggle Analytics Sidebar */}
-          <button
-            onClick={() => setShowAnalyticsPanel(!showAnalyticsPanel)}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-bold text-[11px] shadow-2xs transition-all cursor-pointer ${
-              showAnalyticsPanel
+            {/* Toggle Analytics Sidebar */}
+            <button
+              onClick={() => setShowAnalyticsPanel(!showAnalyticsPanel)}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-bold text-[11px] shadow-2xs transition-all cursor-pointer ${showAnalyticsPanel
                 ? 'bg-slate-800 text-white border-slate-800'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>{showAnalyticsPanel ? 'Hide Panel' : 'Analytics'}</span>
-          </button>
+                }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>{showAnalyticsPanel ? 'Hide Panel' : 'Analytics'}</span>
+            </button>
+          </div>
         </div>
-      </div>
       )}
 
       {/* Main MapLibre 3D Canvas */}
       <div className="flex-1 relative flex overflow-hidden w-full h-full">
         <div ref={mapContainerRef} className="w-full h-full relative z-0" />
+        <canvas
+          ref={insarCanvasRef}
+          className="absolute inset-0 w-full h-full pointer-events-none z-[2]"
+        />
 
         {/* Guaranteed SVG Polygon Area Overlay (Saved Asset Areas + Live Drawing Start-to-End Preview) */}
         {(projectedPolygons.saved.length > 0 || projectedPolygons.drawing) && (
@@ -2254,9 +2446,9 @@ export default function LocationMapView({
                 key={`svg-poly-${poly.id}`}
                 points={poly.pointsStr}
                 fill={poly.color}
-                fillOpacity={0.28}
+                fillOpacity={showInsar ? 0.04 : 0.28}
                 stroke={poly.color}
-                strokeWidth={2.5}
+                strokeWidth={showInsar ? 1.8 : 2.5}
                 strokeLinejoin="round"
               />
             ))}
@@ -2296,7 +2488,7 @@ export default function LocationMapView({
           />
         )}
 
-        {(measurePoints.length > 0 || toolPolygonPoints.length > 0 || savedRectGeoBounds || visibleUploadedFeatures.length > 0) && mapInstanceRef.current && (() => {
+        {(measurePoints.length > 0 || toolPolygonPoints.length > 0 || savedRectGeoBounds || visibleUploadedFeatures.length > 0 || showVectorArrows) && mapInstanceRef.current && (() => {
           const map = mapInstanceRef.current;
           const mPts = measurePoints.map(p => map.project(p));
           const pPts = toolPolygonPoints.map(p => map.project(p));
@@ -2311,6 +2503,40 @@ export default function LocationMapView({
             ];
             savedRectPtsStr = corners.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
           }
+          const vectorArrows = showVectorArrows
+            ? filteredDevices.map(dev => {
+              const [lng, lat] = getDeviceCoordinates(dev);
+              if (isNaN(lng) || isNaN(lat)) return null;
+              const pt = map.project([lng, lat]);
+              const xT = Number(dev.xTilt ?? dev.tilt?.roll ?? 0);
+              const yT = Number(dev.yTilt ?? dev.tilt?.pitch ?? 0);
+              const disp = Number(dev.totalDisplacement ?? dev.displacement?.totalDisplacement_mm ?? 0);
+              const angle = (xT !== 0 || yT !== 0) ? Math.atan2(yT, xT) : -Math.PI / 4;
+              const len = Math.max(22, Math.min(52, 22 + Math.abs(disp) * 1.6));
+              const ex = pt.x + Math.cos(angle) * len;
+              const ey = pt.y - Math.sin(angle) * len;
+              const arrowColor =
+                disp > 15 ? '#1e3a8a' :
+                  disp > 10 ? '#60a5fa' :
+                    disp > 5 ? '#38bdf8' :
+                      disp >= -10 ? '#22c55e' :
+                        disp >= -20 ? '#f97316' : '#dc2626';
+              const headLen = 8;
+              const a1 = angle + Math.PI * 0.82;
+              const a2 = angle - Math.PI * 0.82;
+              const headPts = `${ex.toFixed(1)},${ey.toFixed(1)} ${(ex + Math.cos(a1) * headLen).toFixed(1)},${(ey - Math.sin(a1) * headLen).toFixed(1)} ${(ex + Math.cos(a2) * headLen).toFixed(1)},${(ey - Math.sin(a2) * headLen).toFixed(1)}`;
+              return {
+                id: dev.id || dev.deviceId,
+                x1: pt.x,
+                y1: pt.y,
+                x2: ex,
+                y2: ey,
+                headPts,
+                color: arrowColor,
+                label: `${disp.toFixed(2)}mm`,
+              };
+            }).filter(Boolean)
+            : [];
           const upPolys = visibleUploadedFeatures
             .filter(f => f.geometry?.type === 'Polygon' && Array.isArray(f.geometry.coordinates?.[0]))
             .map((f, idx) => ({
@@ -2408,6 +2634,29 @@ export default function LocationMapView({
               )}
               {pPts.map((pt, i) => (
                 <circle key={`p-${i}`} cx={pt.x} cy={pt.y} r={4.5} fill="#7c3aed" stroke="#ffffff" strokeWidth={2} />
+              ))}
+              {vectorArrows.map(arr => (
+                <g key={`vec-${arr.id}`}>
+                  <line
+                    x1={arr.x1}
+                    y1={arr.y1}
+                    x2={arr.x2}
+                    y2={arr.y2}
+                    stroke="#ffffff"
+                    strokeWidth={4.5}
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={arr.x1}
+                    y1={arr.y1}
+                    x2={arr.x2}
+                    y2={arr.y2}
+                    stroke={arr.color}
+                    strokeWidth={2.5}
+                    strokeLinecap="round"
+                  />
+                  <polygon points={arr.headPts} fill={arr.color} stroke="#ffffff" strokeWidth={1} />
+                </g>
               ))}
             </svg>
           );
@@ -2525,7 +2774,7 @@ export default function LocationMapView({
                 <button
                   type="button"
                   onClick={handleFitAllBounds}
-                  className="p-1.5 rounded-xl bg-slate-900/80 text-white border border-white/20 hover:bg-slate-900/95 backdrop-blur-md shadow-md transition-colors cursor-pointer"
+                  className="p-1.5 rounded-xl bg-white/95 text-black border border-slate-200 hover:bg-slate-100 backdrop-blur-md shadow-md transition-colors cursor-pointer"
                   title="Reset Map View"
                 >
                   <RotateCcw className="w-4 h-4" />
@@ -2687,9 +2936,8 @@ export default function LocationMapView({
                         setMapType(key);
                         setShowStyleMenu(false);
                       }}
-                      className={`px-2.5 py-1 rounded-lg text-left text-[11px] font-bold transition-colors cursor-pointer ${
-                        mapType === key ? 'bg-blue-600 text-white' : 'text-white hover:bg-white/10'
-                      }`}
+                      className={`px-2.5 py-1 rounded-lg text-left text-[11px] font-bold transition-colors cursor-pointer ${mapType === key ? 'bg-blue-600 text-white' : 'text-white hover:bg-white/10'
+                        }`}
                     >
                       {styleObj.name}
                     </button>
@@ -2720,44 +2968,40 @@ export default function LocationMapView({
                     <button
                       type="button"
                       onClick={() => setAlertSeverityFilter('ALL')}
-                      className={`py-1 px-1 rounded-lg cursor-pointer transition-colors ${
-                        alertSeverityFilter === 'ALL'
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-white/10 text-slate-200 hover:bg-white/20'
-                      }`}
+                      className={`py-1 px-1 rounded-lg cursor-pointer transition-colors ${alertSeverityFilter === 'ALL'
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                        }`}
                     >
                       All ({activeAlarmsList.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setAlertSeverityFilter('CRITICAL')}
-                      className={`py-1 px-1 rounded-lg cursor-pointer transition-colors ${
-                        alertSeverityFilter === 'CRITICAL'
-                          ? 'bg-rose-600 text-white'
-                          : 'bg-rose-500/20 text-rose-200 hover:bg-rose-500/35'
-                      }`}
+                      className={`py-1 px-1 rounded-lg cursor-pointer transition-colors ${alertSeverityFilter === 'CRITICAL'
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-rose-500/20 text-rose-200 hover:bg-rose-500/35'
+                        }`}
                     >
                       Crit ({criticalAlarms.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setAlertSeverityFilter('WARNING')}
-                      className={`py-1 px-1 rounded-lg cursor-pointer transition-colors ${
-                        alertSeverityFilter === 'WARNING'
-                          ? 'bg-amber-600 text-white'
-                          : 'bg-amber-500/20 text-amber-200 hover:bg-amber-500/35'
-                      }`}
+                      className={`py-1 px-1 rounded-lg cursor-pointer transition-colors ${alertSeverityFilter === 'WARNING'
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-amber-500/20 text-amber-200 hover:bg-amber-500/35'
+                        }`}
                     >
                       Warn ({warningAlarms.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setAlertSeverityFilter('INFO')}
-                      className={`py-1 px-1 rounded-lg cursor-pointer transition-colors ${
-                        alertSeverityFilter === 'INFO'
-                          ? 'bg-sky-600 text-white'
-                          : 'bg-sky-500/20 text-sky-200 hover:bg-sky-500/35'
-                      }`}
+                      className={`py-1 px-1 rounded-lg cursor-pointer transition-colors ${alertSeverityFilter === 'INFO'
+                        ? 'bg-sky-600 text-white'
+                        : 'bg-sky-500/20 text-sky-200 hover:bg-sky-500/35'
+                        }`}
                     >
                       Info ({infoAlarms.length})
                     </button>
@@ -2778,8 +3022,8 @@ export default function LocationMapView({
                           tier === 'CRITICAL'
                             ? 'bg-rose-500/25 text-rose-200 border-rose-400/40'
                             : tier === 'WARNING'
-                            ? 'bg-amber-500/25 text-amber-200 border-amber-400/40'
-                            : 'bg-sky-500/25 text-sky-200 border-sky-400/40';
+                              ? 'bg-amber-500/25 text-amber-200 border-amber-400/40'
+                              : 'bg-sky-500/25 text-sky-200 border-sky-400/40';
 
                         return (
                           <button
@@ -3060,9 +3304,8 @@ export default function LocationMapView({
                               });
                             }
                           }}
-                          className={`p-2 rounded-xl border transition-colors flex items-center justify-between cursor-pointer ${
-                            selectedDevice?.id === d.id ? 'bg-blue-50 border-blue-300' : 'bg-white border-slate-200 hover:bg-slate-50'
-                          }`}
+                          className={`p-2 rounded-xl border transition-colors flex items-center justify-between cursor-pointer ${selectedDevice?.id === d.id ? 'bg-blue-50 border-blue-300' : 'bg-white border-slate-200 hover:bg-slate-50'
+                            }`}
                         >
                           <div className="min-w-0 flex items-center gap-2">
                             {hasPhoto && (
@@ -3100,43 +3343,38 @@ export default function LocationMapView({
           </div>
         )}
 
-        {/* Multi-Device Area Inspector (when >= 2 devices selected via Draw Rectangle / Draw Polygon) */}
-        {areaSelectedDevices.length > 1 && (
-          <MultiDeviceAreaInspector
-            devices={areaSelectedDevices}
-            sites={sites}
-            alertRulesList={alertRulesList}
-            sourceLabel={areaSelectionSource === 'polygon' ? 'Drawn Polygon' : 'Drawn Rectangle'}
-            onRemoveDevice={(remId) => {
-              if (areaSelectionSource === 'polygon') {
-                setToolPolygonMatchedDevices(prev => prev.filter(d => String(d.id || d.deviceId) !== String(remId)));
-              } else {
-                setRectMatchedDevices(prev => prev.filter(d => String(d.id || d.deviceId) !== String(remId)));
-              }
-            }}
-            onFocusDevice={(dev) => {
-              const map = mapInstanceRef.current;
-              if (!map) return;
-              const [lng, lat] = getDeviceCoordinates(dev);
-              if (!isNaN(lng) && !isNaN(lat)) {
-                map.flyTo({ center: [lng, lat], zoom: 17, pitch: is3D ? 55 : 0, duration: 800 });
-              }
-            }}
-            onOpenDashboard={(devId) => navigate(`/devices/${devId}`)}
-            onClose={() => {
-              clearAreaSelection();
-              onActiveToolChange?.('select');
-            }}
-          />
-        )}
+        {/* Merged Graph & Data Table Bottom Drawer (All Data OR Selected via Draw Rectangle / Draw Polygon) */}
+        <MergedSensorDataDrawer
+          open={showMergedDrawer || isAreaDrawerOpen}
+          onClose={() => {
+            if (isAreaDrawerOpen) clearAreaSelection();
+            if (showMergedDrawer) onCloseMergedDrawer?.();
+            onActiveToolChange?.('select');
+          }}
+          devices={isAreaDrawerOpen ? areaSelectedDevices : filteredDevices}
+          sites={sites}
+          uploadedLayers={uploadedLayers}
+          areaUploadedFeatures={isAreaDrawerOpen ? areaUploadedFeatures : null}
+          selectionLabel={isAreaDrawerOpen ? (areaSelectionSource === 'polygon' ? 'Drawn Polygon' : 'Drawn Rectangle') : null}
+          autoCheckAll={isAreaDrawerOpen}
+          onClearAreaFilter={isAreaDrawerOpen ? () => clearAreaSelection() : null}
+          onFocusDevice={(dev) => {
+            const map = mapInstanceRef.current;
+            if (!map) return;
+            const [lng, lat] = getDeviceCoordinates(dev);
+            if (!isNaN(lng) && !isNaN(lat)) {
+              map.flyTo({ center: [lng, lat], zoom: 16.5, pitch: is3D ? 55 : 0, duration: 800 });
+            }
+          }}
+          onOpenDeviceDashboard={(devId) => navigate(`/devices/${devId}`)}
+        />
 
         {/* Right Floating Device Inspector Drawer (Compact or Expanded Full Device Details) */}
-        {selectedDevice && areaSelectedDevices.length <= 1 && (
-          <div className={`absolute bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200 shadow-2xl p-4 flex flex-col justify-between animate-fadeIn ${
-            inspectorExpanded
-              ? 'inset-3 z-20 overflow-hidden'
-              : 'right-3 top-3 bottom-3 w-84 max-w-[90%] z-10'
-          }`}>
+        {selectedDevice && !isAreaDrawerOpen && (
+          <div className={`absolute bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200 shadow-2xl p-4 flex flex-col justify-between animate-fadeIn ${inspectorExpanded
+            ? 'inset-3 z-20 overflow-hidden'
+            : 'right-3 top-3 bottom-3 w-84 max-w-[90%] z-10'
+            }`}>
             <div className={inspectorExpanded ? 'flex flex-col flex-1 min-h-0' : ''}>
               <div className="flex items-center justify-between pb-2 border-b border-slate-100 mb-3 shrink-0">
                 <div className="flex items-center gap-2">
@@ -3173,11 +3411,10 @@ export default function LocationMapView({
                       }
                     }}
                     disabled={!selectedDevice.imageUrl}
-                    className={`p-1.5 rounded-lg transition-colors ${
-                      selectedDevice.imageUrl
-                        ? 'text-blue-600 bg-blue-50 hover:bg-blue-100 cursor-pointer'
-                        : 'text-slate-300 bg-slate-50 cursor-not-allowed'
-                    }`}
+                    className={`p-1.5 rounded-lg transition-colors ${selectedDevice.imageUrl
+                      ? 'text-blue-600 bg-blue-50 hover:bg-blue-100 cursor-pointer'
+                      : 'text-slate-300 bg-slate-50 cursor-not-allowed'
+                      }`}
                     title={selectedDevice.imageUrl ? 'View Device Image' : 'No Photo Uploaded'}
                   >
                     <Camera className="w-4 h-4" />
@@ -3347,168 +3584,187 @@ export default function LocationMapView({
                 </div>
               ) : (
                 <>
-              {/* Last 24h Tilt X / Y Angle Chart */}
-              <div className="mb-3">
-                <div className="text-[11px] font-bold text-slate-700 mb-1.5 flex items-center justify-between">
-                  <span>Tilt X / Y Angle (Last 24h)</span>
-                  <div className="flex items-center gap-2 text-[10px] font-mono">
-                    <span className="flex items-center gap-1 text-blue-600 font-bold">
-                      <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" />X
-                    </span>
-                    <span className="flex items-center gap-1 text-emerald-600 font-bold">
-                      <span className="w-2 h-2 rounded-full bg-emerald-600 inline-block" />Y
-                    </span>
-                  </div>
-                </div>
-
-                <div className="w-full h-36 rounded-xl border border-slate-200 bg-slate-50/70 p-1.5">
-                  {inspectorChartLoading ? (
-                    <div className="w-full h-full flex items-center justify-center gap-2 text-[11px] font-semibold text-slate-500">
-                      <div className="w-3.5 h-3.5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-                      <span>Loading 24h chart...</span>
-                    </div>
-                  ) : inspectorChartData.length === 0 ? (
-                    <div className="w-full h-full flex flex-col items-center justify-center text-center text-[11px] text-slate-400">
-                      <TrendingUp className="w-5 h-5 text-slate-300 mb-1" />
-                      <span>No 24h tilt data available</span>
-                    </div>
-                  ) : (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={inspectorChartData} margin={{ top: 6, right: 8, left: -22, bottom: 2 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis
-                          dataKey="timeLabel"
-                          tick={{ fontSize: 9, fill: '#64748b' }}
-                          tickLine={false}
-                          minTickGap={20}
-                        />
-                        <YAxis
-                          tick={{ fontSize: 9, fill: '#64748b' }}
-                          tickLine={false}
-                          tickFormatter={(v) => `${v}°`}
-                        />
-                        <Tooltip
-                          contentStyle={{
-                            fontSize: '10px',
-                            borderRadius: '8px',
-                            border: '1px solid #e2e8f0',
-                            padding: '6px 8px',
-                          }}
-                          labelFormatter={(_, payload) => payload?.[0]?.payload?.fullTime || ''}
-                          formatter={(val, name) => [`${Number(val).toFixed(2)}°`, name === 'xTilt' ? 'Tilt X' : 'Tilt Y']}
-                        />
-                        <Line
-                          type="monotone"
-                          dataKey="xTilt"
-                          name="xTilt"
-                          stroke="#2563eb"
-                          strokeWidth={1.8}
-                          dot={false}
-                          isAnimationActive={false}
-                        />
-                        <Line
-                          type="monotone"
-                          dataKey="yTilt"
-                          name="yTilt"
-                          stroke="#10b981"
-                          strokeWidth={1.8}
-                          dot={false}
-                          isAnimationActive={false}
-                        />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  )}
-                </div>
-              </div>
-
-              {/* Metadata Details */}
-              <div className="space-y-2 text-xs text-slate-700">
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5 font-mono text-[11px]">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500 font-sans">Device ID:</span>
-                    <span className="font-bold text-slate-900">{selectedDevice.id}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500 font-sans">Location Site:</span>
-                    <span className="font-bold text-slate-900">
-                      {sites.find(s => s.id === selectedDevice.siteId || s.siteId === selectedDevice.siteId)?.name || 'Standalone'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500 font-sans">Operational Status:</span>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-                      NORMAL
-                    </span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-100">
-                    <div className="text-[10px] text-blue-600 font-bold uppercase">Displacement</div>
-                    <div className="text-base font-bold text-blue-900 font-mono mt-0.5">
-                      {Number(selectedDevice.totalDisplacement || 0.18).toFixed(2)} mm
-                    </div>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-purple-50 border border-purple-100">
-                    <div className="text-[10px] text-purple-600 font-bold uppercase">Resultant Tilt</div>
-                    <div className="text-base font-bold text-purple-900 font-mono mt-0.5">
-                      {Number(selectedDevice.resultantTilt || 0.22).toFixed(1)}°
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 font-mono text-[11px]">
-                  <div className="flex items-center gap-1.5 font-bold text-emerald-600">
-                    <Battery className="w-4 h-4" />
-                    <span>{formatBatteryPercentage(selectedDevice.battery ?? selectedDevice.batteryVoltage)}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 font-bold text-blue-600">
-                    <Signal className="w-4 h-4" />
-                    <span>{formatCSQPercentage(selectedDevice.signal ?? selectedDevice.signalStrength)}</span>
-                  </div>
-                </div>
-
-                {/* Alert Threshold Values (Compact Inspector View) */}
-                {(() => {
-                  const devRules = alertRulesList.filter(r =>
-                    Array.isArray(r.deviceIds) && r.deviceIds.includes(selectedDevice.id)
-                  );
-                  const primaryRule = devRules[0];
-                  const unit = primaryRule?.parameter === 'displacement' ? 'mm' : '°';
-                  const cVal = primaryRule ? (primaryRule.criticalThreshold ?? primaryRule.thresholdValue ?? (unit === 'mm' ? 10 : 2)) : 2.0;
-                  const wVal = primaryRule ? (primaryRule.warningThreshold ?? (unit === 'mm' ? 5 : 1)) : 1.0;
-                  const iVal = primaryRule ? (primaryRule.infoThreshold ?? (unit === 'mm' ? 2 : 0.5)) : 0.5;
-                  return (
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-                      <div className="flex items-center justify-between text-[10px] font-bold text-slate-600">
-                        <span className="flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3 text-rose-500" />
-                          <span>Alert Thresholds</span>
+                  {/* Last 24h Tilt X / Y Angle Chart */}
+                  <div className="mb-3">
+                    <div className="text-[11px] font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+                      <span>Tilt X / Y Angle (Last 24h)</span>
+                      <div className="flex items-center gap-2 text-[10px] font-mono">
+                        <span className="flex items-center gap-1 text-blue-600 font-bold">
+                          <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" />X
                         </span>
-                        <span className="text-slate-400 font-normal">
-                          {primaryRule ? (primaryRule.ruleName || primaryRule.parameter) : 'Default Tilt'}
+                        <span className="flex items-center gap-1 text-emerald-600 font-bold">
+                          <span className="w-2 h-2 rounded-full bg-emerald-600 inline-block" />Y
                         </span>
                       </div>
-                      <div className="grid grid-cols-3 gap-1 font-mono text-[10px] text-center">
-                        <div className="px-1.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold">
-                          Crit: {cVal}{unit}
+                    </div>
+
+                    <div className="w-full h-36 rounded-xl border border-slate-200 bg-slate-50/70 p-1.5">
+                      {inspectorChartLoading ? (
+                        <div className="w-full h-full flex items-center justify-center gap-2 text-[11px] font-semibold text-slate-500">
+                          <div className="w-3.5 h-3.5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                          <span>Loading 24h chart...</span>
                         </div>
-                        <div className="px-1.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 font-bold">
-                          Warn: {wVal}{unit}
+                      ) : inspectorChartData.length === 0 ? (
+                        <div className="w-full h-full flex flex-col items-center justify-center text-center text-[11px] text-slate-400">
+                          <TrendingUp className="w-5 h-5 text-slate-300 mb-1" />
+                          <span>No 24h tilt data available</span>
                         </div>
-                        <div className="px-1.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 font-bold">
-                          Info: {iVal}{unit}
+                      ) : (
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart data={inspectorChartData} margin={{ top: 6, right: 8, left: -22, bottom: 2 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                            <XAxis
+                              dataKey="timeLabel"
+                              tick={{ fontSize: 9, fill: '#64748b' }}
+                              tickLine={false}
+                              minTickGap={20}
+                            />
+                            <YAxis
+                              tick={{ fontSize: 9, fill: '#64748b' }}
+                              tickLine={false}
+                              tickFormatter={(v) => `${v}°`}
+                            />
+                            <Tooltip
+                              contentStyle={{
+                                fontSize: '10px',
+                                borderRadius: '8px',
+                                border: '1px solid #e2e8f0',
+                                padding: '6px 8px',
+                              }}
+                              labelFormatter={(_, payload) => payload?.[0]?.payload?.fullTime || ''}
+                              formatter={(val, name) => [`${Number(val).toFixed(2)}°`, name === 'xTilt' ? 'Tilt X' : 'Tilt Y']}
+                            />
+                            <Line
+                              type="monotone"
+                              dataKey="xTilt"
+                              name="xTilt"
+                              stroke="#2563eb"
+                              strokeWidth={1.8}
+                              dot={false}
+                              isAnimationActive={false}
+                            />
+                            <Line
+                              type="monotone"
+                              dataKey="yTilt"
+                              name="yTilt"
+                              stroke="#10b981"
+                              strokeWidth={1.8}
+                              dot={false}
+                              isAnimationActive={false}
+                            />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Metadata Details */}
+                  <div className="space-y-2 text-xs text-slate-700">
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5 font-mono text-[11px]">
+                      <div className="flex justify-between">
+                        <span className="text-slate-500 font-sans">Device ID:</span>
+                        <span className="font-bold text-slate-900">{selectedDevice.id}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500 font-sans">Location Site:</span>
+                        <span className="font-bold text-slate-900">
+                          {sites.find(s => s.id === selectedDevice.siteId || s.siteId === selectedDevice.siteId)?.name || 'Standalone'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500 font-sans">Operational Status:</span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                          NORMAL
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-100">
+                        <div className="text-[10px] text-blue-600 font-bold uppercase">Displacement</div>
+                        <div className="text-base font-bold text-blue-900 font-mono mt-0.5">
+                          {Number(selectedDevice.totalDisplacement || 0.18).toFixed(2)} mm
+                        </div>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-purple-50 border border-purple-100">
+                        <div className="text-[10px] text-purple-600 font-bold uppercase">Resultant Tilt</div>
+                        <div className="text-base font-bold text-purple-900 font-mono mt-0.5">
+                          {Number(selectedDevice.resultantTilt || 0.22).toFixed(1)}°
                         </div>
                       </div>
                     </div>
-                  );
-                })()}
-              </div>
+
+                    <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 font-mono text-[11px]">
+                      <div className="flex items-center gap-1.5 font-bold text-emerald-600">
+                        <Battery className="w-4 h-4" />
+                        <span>{formatBatteryPercentage(selectedDevice.battery ?? selectedDevice.batteryVoltage)}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 font-bold text-blue-600">
+                        <Signal className="w-4 h-4" />
+                        <span>{formatCSQPercentage(selectedDevice.signal ?? selectedDevice.signalStrength)}</span>
+                      </div>
+                    </div>
+
+                    {/* Alert Threshold Values (Compact Inspector View) */}
+                    {(() => {
+                      const devRules = alertRulesList.filter(r =>
+                        Array.isArray(r.deviceIds) && r.deviceIds.includes(selectedDevice.id)
+                      );
+                      const primaryRule = devRules[0];
+                      const unit = primaryRule?.parameter === 'displacement' ? 'mm' : '°';
+                      const cVal = primaryRule ? (primaryRule.criticalThreshold ?? primaryRule.thresholdValue ?? (unit === 'mm' ? 10 : 2)) : 2.0;
+                      const wVal = primaryRule ? (primaryRule.warningThreshold ?? (unit === 'mm' ? 5 : 1)) : 1.0;
+                      const iVal = primaryRule ? (primaryRule.infoThreshold ?? (unit === 'mm' ? 2 : 0.5)) : 0.5;
+                      return (
+                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
+                          <div className="flex items-center justify-between text-[10px] font-bold text-slate-600">
+                            <span className="flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3 text-rose-500" />
+                              <span>Alert Thresholds</span>
+                            </span>
+                            <span className="text-slate-400 font-normal">
+                              {primaryRule ? (primaryRule.ruleName || primaryRule.parameter) : 'Default Tilt'}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1 font-mono text-[10px] text-center">
+                            <div className="px-1.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold">
+                              Crit: {cVal}{unit}
+                            </div>
+                            <div className="px-1.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 font-bold">
+                              Warn: {wVal}{unit}
+                            </div>
+                            <div className="px-1.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 font-bold">
+                              Info: {iVal}{unit}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </>
               )}
             </div>
 
-            <div className="pt-3 border-t border-slate-100">
+            <div className="pt-3 border-t border-slate-100 space-y-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const dev = selectedDevice;
+                  const sObj = sites.find(s => String(s.id) === String(dev.siteId) || String(s.siteId) === String(dev.siteId));
+                  const stObj = structures.find(st => String(st.id) === String(dev.structureId));
+                  setSelectedDevice(null);
+                  setInspectorExpanded(false);
+                  setSelectedInsarFormatItem({
+                    kind: 'device',
+                    data: dev,
+                    siteName: sObj?.name || dev.siteId || 'Standalone',
+                    structureName: stObj?.name || dev.structureType || '--',
+                  });
+                }}
+                className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs transition-colors cursor-pointer"
+              >
+                <span>Format Table &amp; Characteristics</span>
+              </button>
               <button
                 onClick={() => navigate(`/devices/${selectedDevice.id}`)}
                 className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
@@ -3518,6 +3774,33 @@ export default function LocationMapView({
               </button>
             </div>
           </div>
+        )}
+
+        {showInsar && insarFeedBand && (
+          <div className="absolute top-14 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/90 text-white border border-white/20 shadow-lg text-[11px] font-bold pointer-events-none">
+            <span>Click on the map to place colored InSAR points</span>
+          </div>
+        )}
+
+        {/* InSAR / Sensor Format Table Card + Right-Side Characteristics Drawer */}
+        {selectedInsarFormatItem && (
+          <InSarFormatCard
+            item={
+              selectedInsarFormatItem.kind === 'device'
+                ? {
+                  ...selectedInsarFormatItem,
+                  history: insarTelemetryByDevice[String(selectedInsarFormatItem.data?.id)] || [],
+                }
+                : selectedInsarFormatItem
+            }
+            insarMetric={insarMetric}
+            onClose={() => setSelectedInsarFormatItem(null)}
+            onOpenFullDeviceInspector={(dev) => {
+              setSelectedInsarFormatItem(null);
+              setSelectedDevice(dev);
+              setInspectorExpanded(true);
+            }}
+          />
         )}
       </div>
 

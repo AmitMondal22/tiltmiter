@@ -30,6 +30,7 @@ import { incidentsRoutes } from './modules/incidents/incidents.routes.js';
 import { maintenanceRoutes } from './modules/maintenance/maintenance.routes.js';
 import { structuresRoutes } from './modules/structures/structures.routes.js';
 import { notificationsRoutes } from './modules/notifications/notifications.routes.js';
+// import { digitalTwinsRoutes } from './modules/digital-twins/digitalTwins.routes.js';
 import { startTelemetrySimulator, stopTelemetrySimulator } from './services/telemetrySimulatorService.js';
 import './services/threadPool.js'; // Initialize Worker Thread pool for heavy CPU/math operations
 
@@ -40,7 +41,7 @@ const __dirname = path.dirname(__filename);
 const uploadsDir = path.join(__dirname, '..', 'uploads');
 
 // Ensure permanent upload storage directories exist
-[uploadsDir, path.join(uploadsDir, 'logos'), path.join(uploadsDir, 'device_image'), path.join(uploadsDir, 'project_image'), path.join(uploadsDir, 'tickets')].forEach((dir) => {
+[uploadsDir, path.join(uploadsDir, 'logos'), path.join(uploadsDir, 'device_image'), path.join(uploadsDir, 'project_image'), path.join(uploadsDir, 'tickets') /* , path.join(uploadsDir, 'digital_twins') */].forEach((dir) => {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -238,6 +239,7 @@ async function startWorker() {
     await fastify.register(maintenanceRoutes);
     await fastify.register(structuresRoutes);
     await fastify.register(notificationsRoutes);
+    // await fastify.register(digitalTwinsRoutes);
 
     // Health & Cluster Info Endpoint
     fastify.get('/health', async () => {

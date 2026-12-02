@@ -108,11 +108,16 @@ export default function MultiDeviceAreaInspector({
     );
   }, [devices, search]);
 
+  const isDeviceOnline = (dev) => {
+    const s = String(dev?.status || 'ONLINE').toUpperCase().trim();
+    return !['OFFLINE', 'DISABLED', 'INACTIVE', 'DISCONNECTED', 'RETIRED'].includes(s);
+  };
+
   const summary = useMemo(() => {
     if (!devices.length) return { avgDisp: 0, maxDisp: 0, avgTilt: 0, maxTilt: 0, online: 0, offline: 0 };
     const disps = devices.map(d => Number(d.totalDisplacement ?? d.displacement?.totalDisplacement_mm ?? 0.18));
     const tilts = devices.map(d => Number(d.resultantTilt ?? d.tilt?.tilt ?? 0.2));
-    const online = devices.filter(d => (d.status || 'ONLINE') === 'ONLINE').length;
+    const online = devices.filter(isDeviceOnline).length;
     return {
       avgDisp: disps.reduce((a, b) => a + b, 0) / disps.length,
       maxDisp: Math.max(...disps),
@@ -218,7 +223,7 @@ export default function MultiDeviceAreaInspector({
           const siteName =
             sites.find(s => String(s.id) === String(dev.siteId) || String(s.siteId) === String(dev.siteId))?.name ||
             'Standalone';
-          const isOnline = (dev.status || 'ONLINE') === 'ONLINE';
+          const isOnline = isDeviceOnline(dev);
           const chartData = telemetryByDevice[devId] || [];
           const isLoadingChart = loadingIds.has(devId);
 

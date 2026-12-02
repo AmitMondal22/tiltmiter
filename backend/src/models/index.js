@@ -14,6 +14,7 @@ import { AlertRule } from './AlertRule.js';
 import { NotificationGroup } from './NotificationGroup.js';
 import { Incident } from './Incident.js';
 import { MaintenanceRecord } from './MaintenanceRecord.js';
+// import { DigitalTwin } from './DigitalTwin.js';
 
 // Multi-Tenant Partner & Reseller Hierarchy
 Partner.hasMany(Organization, { foreignKey: 'partnerId' });
@@ -107,6 +108,18 @@ User.belongsTo(Project, { foreignKey: 'projectId' });
 Site.hasMany(User, { foreignKey: 'siteId' });
 User.belongsTo(Site, { foreignKey: 'siteId' });
 
+// Digital Twin Associations
+/*
+Organization.hasMany(DigitalTwin, { foreignKey: 'organizationId' });
+DigitalTwin.belongsTo(Organization, { foreignKey: 'organizationId' });
+
+Project.hasMany(DigitalTwin, { foreignKey: 'projectId' });
+DigitalTwin.belongsTo(Project, { foreignKey: 'projectId' });
+
+Site.hasMany(DigitalTwin, { foreignKey: 'siteId' });
+DigitalTwin.belongsTo(Site, { foreignKey: 'siteId' });
+*/
+
 export {
   Partner,
   Plan,
@@ -124,4 +137,5 @@ export {
   NotificationGroup,
   Incident,
   MaintenanceRecord,
+  // DigitalTwin,
 };

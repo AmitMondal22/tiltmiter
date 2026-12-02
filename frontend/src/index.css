@@ -2,8 +2,8 @@
 @import "leaflet/dist/leaflet.css";
 
 @theme {
-  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  --font-sans: 'Roboto', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Roboto Mono', 'Consolas', monospace;
   --color-label: oklch(44.6% 0.043 257.281);
 }
 
@@ -13,11 +13,16 @@
 }
 
 * {
-  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Roboto', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .font-mono, [class*="font-mono"] {
-  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'Consolas', monospace !important;
+  font-family: 'Roboto Mono', 'Consolas', monospace !important;
+}
+
+.gis-panel,
+.gis-panel *:not(.font-mono):not([class*="font-mono"]) {
+  font-family: 'Barlow', 'Segoe UI', sans-serif !important;
 }
 
 body {
@@ -27,7 +32,7 @@ body {
   background-color: #f8fafc;
   color: oklch(44.6% 0.043 257.281);
   font-weight: 400;
-  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Roboto', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -78,13 +83,13 @@ select, input {
   border-radius: 10px !important;
   font-size: 11px !important;
   box-shadow: 0 4px 12px rgba(0,0,0,0.06) !important;
-  font-family: 'JetBrains Mono', monospace !important;
+  font-family: 'Roboto Mono', monospace !important;
   color: oklch(44.6% 0.043 257.281) !important;
 }
 
 /* Custom Leaflet Map Container & Popups */
 .leaflet-container {
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif !important;
+  font-family: 'Roboto', 'Segoe UI', sans-serif !important;
   width: 100%;
   height: 100%;
   border-radius: 0.75rem;

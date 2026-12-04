@@ -32,7 +32,8 @@ const CalibrationUnitsPage = lazy(() => import('./pages/instrumentation/Calibrat
 const InstallationLocationPage = lazy(() => import('./pages/instrumentation/InstallationLocationPage'));
 const TestingCommissioningPage = lazy(() => import('./pages/instrumentation/TestingCommissioningPage'));
 const KmlMappingPage = lazy(() => import('./pages/KmlMappingPage'));
-// const DigitalTwinPage = lazy(() => import('./pages/DigitalTwinPage'));
+const DigitalTwinPage = lazy(() => import('./pages/DigitalTwinPage'));
+const DigitalTwinFormPage = lazy(() => import('./pages/DigitalTwinFormPage'));
 
 // Sleek skeleton fallback component for lazy-loaded route transitions
 function PageLoader() {
@@ -107,7 +108,9 @@ function MainLayout() {
             <Routes>
               <Route path="/" element={<DashboardPage devices={devices} currentDevice={currentDevice} onSelectDevice={setCurrentDevice} />} />
               <Route path="/dashboard" element={<DashboardPage devices={devices} currentDevice={currentDevice} onSelectDevice={setCurrentDevice} />} />
-              {/* <Route path="/digital-twin" element={<DigitalTwinPage />} /> */}
+              <Route path="/digital-twin" element={<DigitalTwinPage />} />
+              <Route path="/digital-twin/new" element={<DigitalTwinFormPage />} />
+              <Route path="/digital-twin/:id/edit" element={<DigitalTwinFormPage />} />
               <Route path="/organizations" element={<OrganizationsPage isDark={false} />} />
               <Route path="/projects" element={<ProjectsPage isDark={false} />} />
               <Route path="/sites" element={<SitesPage isDark={false} />} />

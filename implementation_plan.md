@@ -97,3 +97,25 @@ Rebuild the application UI to strictly match the new **TILTMETER MONITORING SYST
 - Verify all 12 top KPI cards render with mini sparkline graphs and rate trend badges.
 - Verify the 3 time series charts and 24h filter dropdown.
 - Verify Tilt Direction compass arrow, Alarm Summary counters, Sensor Health status, Recent Events timeline, Donut chart, and Footer metadata bar.
+
+######
+
+
+CREATE TABLE IF NOT EXISTS public.digital_twins (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER,
+  name VARCHAR(255) NOT NULL,
+  "organizationId" INTEGER,
+  "projectId" INTEGER,
+  "siteId" VARCHAR(255),
+  location VARCHAR(255),
+  "glbUrl" TEXT,
+  "glbFileName" VARCHAR(255),
+  "glbFileSize" INTEGER,
+  devices JSONB NOT NULL DEFAULT '[]'::jsonb,
+  description TEXT,
+  status VARCHAR(255) DEFAULT 'ACTIVE',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at TIMESTAMPTZ
+);

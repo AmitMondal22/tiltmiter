@@ -25,8 +25,19 @@
   font-family: 'Barlow', 'Segoe UI', sans-serif !important;
 }
 
+.twin-modern-ui,
+.twin-modern-ui *:not(.font-mono):not([class*="font-mono"]) {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+}
+.twin-modern-ui .font-mono,
+.twin-modern-ui [class*="font-mono"] {
+  font-family: 'JetBrains Mono', 'Roboto Mono', monospace !important;
+  font-variant-numeric: tabular-nums;
+}
+
 body {
-  margin: 0;
+  margin: 0; 
   padding: 0;
   overflow-x: hidden;
   background-color: #f8fafc;
@@ -37,37 +48,39 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Titles: Solid Crisp Black */
-h1, h2, h3, h4 {
+/* Titles: Solid Crisp Black (outside .twin-modern-ui) */
+:where(h1, h2, h3, h4):not(.twin-modern-ui *):not(.twin-modern-ui) {
   color: #000000;
   font-weight: 600 !important;
   letter-spacing: -0.01em;
 }
 
-/* All Table Row Values, Headers, and Content: oklch(44.6% .043 257.281) */
-table th,
-table td,
-table tr td,
-table td div,
-table td span:not([class*="bg-"]),
-table td p,
-tbody tr td {
+/* All Table Row Values, Headers, and Content (outside .twin-modern-ui) */
+:where(
+  table th,
+  table td,
+  table tr td,
+  table td div,
+  table td span:not([class*="bg-"]),
+  table td p,
+  tbody tr td
+):not(.twin-modern-ui *) {
   color: oklch(44.6% 0.043 257.281) !important;
   font-weight: 500;
 }
 
-table th {
+:where(table th):not(.twin-modern-ui *) {
   font-weight: 600 !important;
   color: oklch(44.6% 0.043 257.281) !important;
 }
 
-/* Page Content, Labels, Descriptions: oklch(44.6% .043 257.281) */
-p, label, .text-content, .text-slate-400, .text-slate-500, .text-slate-600 {
+/* Page Content, Labels, Descriptions (outside .twin-modern-ui) */
+:where(p, label, .text-content, .text-slate-400, .text-slate-500, .text-slate-600):not(.twin-modern-ui *):not(.twin-modern-ui) {
   color: oklch(44.6% 0.043 257.281);
 }
 
-/* Inputs & Form Controls */
-select, input {
+/* Inputs & Form Controls (outside .twin-modern-ui) */
+:where(select, input):not(.twin-modern-ui *) {
   color: oklch(44.6% 0.043 257.281);
   border-color: #e2e8f0;
 }

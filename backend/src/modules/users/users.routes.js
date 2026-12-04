@@ -5,28 +5,29 @@ import { tenantScopeGuard } from '../../middleware/tenantScopeMiddleware.js';
 
 export async function usersRoutes(fastify) {
   // Query users scoped by organization / role
-  fastify.get('/api/users', { preHandler: [authenticate(fastify), tenantScopeGuard()] }, async (req, reply) => {
-    try {
-      const where = {};
-      if (req.user.role === 'ORG_ADMIN') {
-        where.organizationId = req.user.organizationId;
-      } else if (req.user.role !== 'SUPER_ADMIN') {
-        if (req.user.organizationId) {
+  fastify.get('/api/users', { preHandler: [authenticate(fastify), tenantScopeGuard()] },
+    async (req, reply) => {
+      try {
+        const where = {};
+        if (req.user.role === 'ORG_ADMIN') {
           where.organizationId = req.user.organizationId;
+        } else if (req.user.role !== 'SUPER_ADMIN') {
+          if (req.user.organizationId) {
+            where.organizationId = req.user.organizationId;
+          }
         }
-      }
 
-      const users = await User.findAll({
-        where,
-        attributes: { exclude: ['passwordHash'] },
-        include: [Organization, Project, Site],
-        order: [['createdAt', 'DESC']],
-      });
-      return reply.send({ statusCode: 200, users: users || [] });
-    } catch (err) {
-      return reply.send({ statusCode: 200, users: [] });
-    }
-  });
+        const users = await User.findAll({
+          where,
+          attributes: { exclude: ['passwordHash'] },
+          include: [Organization, Project, Site],
+          order: [['createdAt', 'DESC']],
+        });
+        return reply.send({ statusCode: 200, users: users || [] });
+      } catch (err) {
+        return reply.send({ statusCode: 200, users: [] });
+      }
+    });
 
   // Create new User inside organization
   fastify.post('/api/users', { preHandler: [authenticate(fastify), tenantScopeGuard()] }, async (req, reply) => {

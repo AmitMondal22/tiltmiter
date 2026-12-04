@@ -681,7 +681,6 @@ export async function clearAllTickets() {
 }
 
 // ─── Digital Twins (3D GLB Models & JSONB Mapped Sensors) ──────────────────────
-/*
 export async function getDigitalTwins() {
   return await request('/digital-twins');
 }
@@ -727,7 +726,6 @@ export async function deleteDigitalTwin(id) {
     method: 'DELETE',
   });
 }
-*/
 
 
 

@@ -8,6 +8,10 @@ export const DigitalTwin = sequelize.define('DigitalTwin', {
     autoIncrement: true,
     primaryKey: true,
   },
+  user_id: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+  },
   name: {
     type: DataTypes.STRING,
     allowNull: false,
@@ -56,4 +60,8 @@ export const DigitalTwin = sequelize.define('DigitalTwin', {
 }, {
   tableName: 'digital_twins',
   timestamps: true,
+  paranoid: true,
+  createdAt: 'created_at',
+  updatedAt: 'updated_at',
+  deletedAt: 'deleted_at',
 });

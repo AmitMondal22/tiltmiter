@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
-  // Box,
+  Box,
   Building2,
   FolderTree,
   FolderKanban,
@@ -31,7 +31,7 @@ import { formatAssetUrl } from '../api/apiClient';
 
 const TOP_NAV_ITEMS = [
   { id: 'dashboard', path: '/', label: 'Dashboard', icon: LayoutDashboard },
-  // { id: 'digital-twin', path: '/digital-twin', label: 'Digital Twin', icon: Box },
+  { id: 'digital-twin', path: '/digital-twin', label: 'Digital Twin', icon: Box },
   { id: 'organizations', path: '/organizations', label: 'Organizations', icon: Building2, minRole: 'ORG_ADMIN' },
 ];
 
@@ -118,7 +118,7 @@ export default function Sidebar({
   const isItemActive = (item) =>
     location.pathname === item.path ||
     (item.path === '/' && (location.pathname === '' || location.pathname === '/dashboard')) ||
-    // (item.path === '/digital-twin' && location.pathname.startsWith('/digital-twin')) ||
+    (item.path === '/digital-twin' && location.pathname.startsWith('/digital-twin')) ||
     (item.path === '/projects' && location.pathname.startsWith('/projects')) ||
     (item.path === '/sites' && (location.pathname.startsWith('/sites') || location.pathname.startsWith('/locations'))) ||
     (item.path === '/structures' && (location.pathname.startsWith('/structures') || location.pathname.startsWith('/assets'))) ||

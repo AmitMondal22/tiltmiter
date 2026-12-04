@@ -14,7 +14,7 @@ import { AlertRule } from './AlertRule.js';
 import { NotificationGroup } from './NotificationGroup.js';
 import { Incident } from './Incident.js';
 import { MaintenanceRecord } from './MaintenanceRecord.js';
-// import { DigitalTwin } from './DigitalTwin.js';
+import { DigitalTwin } from './DigitalTwin.js';
 
 // Multi-Tenant Partner & Reseller Hierarchy
 Partner.hasMany(Organization, { foreignKey: 'partnerId' });
@@ -108,17 +108,15 @@ User.belongsTo(Project, { foreignKey: 'projectId' });
 Site.hasMany(User, { foreignKey: 'siteId' });
 User.belongsTo(Site, { foreignKey: 'siteId' });
 
-// Digital Twin Associations
-/*
-Organization.hasMany(DigitalTwin, { foreignKey: 'organizationId' });
-DigitalTwin.belongsTo(Organization, { foreignKey: 'organizationId' });
+// Digital Twin Associations (constraints: false allows saving remote Org/Project/Site IDs in local partial DB mode)
+Organization.hasMany(DigitalTwin, { foreignKey: 'organizationId', constraints: false });
+DigitalTwin.belongsTo(Organization, { foreignKey: 'organizationId', constraints: false });
 
-Project.hasMany(DigitalTwin, { foreignKey: 'projectId' });
-DigitalTwin.belongsTo(Project, { foreignKey: 'projectId' });
+Project.hasMany(DigitalTwin, { foreignKey: 'projectId', constraints: false });
+DigitalTwin.belongsTo(Project, { foreignKey: 'projectId', constraints: false });
 
-Site.hasMany(DigitalTwin, { foreignKey: 'siteId' });
-DigitalTwin.belongsTo(Site, { foreignKey: 'siteId' });
-*/
+Site.hasMany(DigitalTwin, { foreignKey: 'siteId', constraints: false });
+DigitalTwin.belongsTo(Site, { foreignKey: 'siteId', constraints: false });
 
 export {
   Partner,
@@ -137,5 +135,5 @@ export {
   NotificationGroup,
   Incident,
   MaintenanceRecord,
-  // DigitalTwin,
+  DigitalTwin,
 };

@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "dev:twin": "node --watch src/digitalTwinServer.js",
+    "start:twin": "node src/digitalTwinServer.js",
     "seed": "node src/db/seed.js"
   },
   "dependencies": {

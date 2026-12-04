@@ -78,7 +78,7 @@ function MainLayout() {
   }, [user]);
 
   return (
-    <div className="min-h-screen flex bg-[#f8fafc] text-slate-900 font-sans">
+    <div className="h-screen overflow-hidden flex bg-[#f8fafc] text-slate-900 font-sans">
       {/* Sidebar Navigation */}
       <Sidebar
         mobileOpen={mobileSidebarOpen}

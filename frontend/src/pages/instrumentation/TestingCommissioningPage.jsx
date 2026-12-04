@@ -10,6 +10,8 @@ export default function TestingCommissioningPage() {
   const {
     projectContext,
     instruments,
+    selectedInstrument: selectedId,
+    setSelectedInstrument: setSelectedId,
     refreshInstrumentation,
     getChecklistForInstrument,
     toggleCommissioningCheck,
@@ -20,14 +22,7 @@ export default function TestingCommissioningPage() {
     refreshInstrumentation();
   }, [refreshInstrumentation]);
 
-  const [selectedId, setSelectedId] = useState(instruments[0]?.id || '');
   const [savedMsg, setSavedMsg] = useState('');
-
-  useEffect(() => {
-    if (instruments.length > 0 && (!selectedId || !instruments.some(i => i.id === selectedId))) {
-      setSelectedId(instruments[0].id);
-    }
-  }, [instruments, selectedId]);
 
   const activeInst = instruments.find(i => i.id === selectedId) || instruments[0];
   const checklist = getChecklistForInstrument(selectedId);
@@ -45,7 +40,7 @@ export default function TestingCommissioningPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5 font-sans">
+    <div className="max-w-7xl mx-auto space-y-4 font-sans">
       <InstrumentationHeader
         breadcrumb="Instrumentation / Testing & Commissioning"
         title="Testing & Commissioning"

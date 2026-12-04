@@ -198,7 +198,7 @@ export default function Sidebar({
       )}
 
       <aside
-        className={`fixed md:static inset-y-0 left-0 z-50 flex flex-col justify-between border-r border-slate-200/80 bg-white text-slate-800 transition-all duration-200 select-none ${mobileOpen ? 'translate-x-0 w-64 shadow-2xl' : '-translate-x-full md:translate-x-0'
+        className={`fixed md:static inset-y-0 left-0 z-50 h-screen overflow-hidden flex flex-col justify-between border-r border-slate-200/80 bg-white text-slate-800 transition-all duration-200 select-none ${mobileOpen ? 'translate-x-0 w-64 shadow-2xl' : '-translate-x-full md:translate-x-0'
           } ${desktopOpen ? 'md:w-64' : 'md:w-[72px]'
           }`}
       >

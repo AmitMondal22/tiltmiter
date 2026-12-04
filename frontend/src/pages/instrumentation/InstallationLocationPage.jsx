@@ -7,11 +7,28 @@ import {
 } from '../../components/InstrumentationShared';
 import MapPicker from '../../components/MapPicker';
 
+function haversineMeters(lat1, lon1, lat2, lon2) {
+  const [a1, o1, a2, o2] = [lat1, lon1, lat2, lon2].map(Number);
+  if (![a1, o1, a2, o2].every(Number.isFinite)) return null;
+  const R = 6371000;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(a2 - a1);
+  const dLon = toRad(o2 - o1);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a1)) * Math.cos(toRad(a2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s)));
+}
+
 export default function InstallationLocationPage() {
   const {
     projectContext,
+    devices,
+    dataloggers,
     instruments,
     installations,
+    selectedInstrument: selectedId,
+    setSelectedInstrument: setSelectedId,
     refreshInstrumentation,
     updateInstallation,
   } = useInstrumentation();
@@ -20,7 +37,6 @@ export default function InstallationLocationPage() {
     refreshInstrumentation();
   }, [refreshInstrumentation]);
 
-  const [selectedId, setSelectedId] = useState(instruments[0]?.id || '');
   const [form, setForm] = useState({
     siteZone: 'Section A',
     chainage: 'KM 12+450',
@@ -32,12 +48,6 @@ export default function InstallationLocationPage() {
   });
 
   const [savedMsg, setSavedMsg] = useState('');
-
-  useEffect(() => {
-    if (instruments.length > 0 && (!selectedId || !instruments.some(i => i.id === selectedId))) {
-      setSelectedId(instruments[0].id);
-    }
-  }, [instruments, selectedId]);
 
   useEffect(() => {
     const existing = installations[selectedId];
@@ -55,6 +65,22 @@ export default function InstallationLocationPage() {
   }, [selectedId, installations]);
 
   const activeInst = instruments.find(i => i.id === selectedId) || instruments[0];
+  const associatedLogger =
+    (activeInst?.associatedDevice && activeInst.associatedDevice !== 'Unassigned'
+      ? devices.find(d => d.id === activeInst.associatedDevice)
+      : null) || null;
+  const loggerMarkers = (associatedLogger ? [associatedLogger] : dataloggers).filter(
+    d => d?.latitude != null && d?.longitude != null
+  );
+  const mapLat = form.latitude || associatedLogger?.latitude || 27.0680;
+  const mapLng = form.longitude || associatedLogger?.longitude || 88.2650;
+  const distanceM =
+    associatedLogger?.latitude != null &&
+    associatedLogger?.longitude != null &&
+    form.latitude &&
+    form.longitude
+      ? haversineMeters(associatedLogger.latitude, associatedLogger.longitude, form.latitude, form.longitude)
+      : null;
 
   const handleSavePreview = async () => {
     if (!selectedId) return;
@@ -71,7 +97,7 @@ export default function InstallationLocationPage() {
   const inputCls = 'w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500';
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5 font-sans">
+    <div className="max-w-7xl mx-auto space-y-4 font-sans">
       <InstrumentationHeader
         breadcrumb="Instrumentation / Installation & Location"
         title="Installation & Location"
@@ -191,8 +217,10 @@ export default function InstallationLocationPage() {
           LOCATION MAP PICKER
         </div>
         <MapPicker
-          latitude={form.latitude || 27.0680}
-          longitude={form.longitude || 88.2650}
+          latitude={mapLat}
+          longitude={mapLng}
+          deployedDevices={loggerMarkers}
+          selectedDeviceId={associatedLogger?.id || null}
           onChange={({ latitude, longitude }) =>
             setForm(p => ({
               ...p,
@@ -202,9 +230,20 @@ export default function InstallationLocationPage() {
           }
           height="320px"
         />
-        <p className="text-[11px] text-slate-400">
-          Click or drag the pin on the satellite map to update the instrument's Latitude and Longitude above.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span>
+            Click or drag the target pin to set the instrument's coordinates. Datalogger pin(s) are fixed reference markers.
+          </span>
+          {associatedLogger && (
+            <span className="font-mono text-slate-700 font-semibold">
+              {associatedLogger.id}:{' '}
+              {associatedLogger.latitude != null && associatedLogger.longitude != null
+                ? `${Number(associatedLogger.latitude).toFixed(5)}, ${Number(associatedLogger.longitude).toFixed(5)}`
+                : 'No GPS set'}
+              {distanceM !== null ? ` · Distance: ${distanceM >= 1000 ? `${(distanceM / 1000).toFixed(2)} km` : `${distanceM} m`}` : ''}
+            </span>
+          )}
+        </div>
       </div>
 
       <InstrumentationFooterNav

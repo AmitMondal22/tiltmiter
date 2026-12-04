@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Sliders, X, Trash2, Pencil } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Sliders, X, Trash2, Pencil, ArrowRight } from 'lucide-react';
 import { useInstrumentation, INSTRUMENT_TYPES } from '../../context/InstrumentationContext';
 import {
   InstrumentIcon,
@@ -8,10 +9,13 @@ import {
 } from '../../components/InstrumentationShared';
 
 export default function InstrumentRegistrationPage() {
+  const navigate = useNavigate();
   const {
     projectContext,
     instruments,
     dataloggers,
+    setSelectedDatalogger,
+    setSelectedInstrument,
     refreshInstrumentation,
     registerInstrument,
     updateInstrumentById,
@@ -150,7 +154,7 @@ export default function InstrumentRegistrationPage() {
   const inputCls = 'w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500';
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5 font-sans">
+    <div className="max-w-7xl mx-auto space-y-4 font-sans">
       <InstrumentationHeader
         breadcrumb="Instrumentation / Instrument Registration"
         title="Instrument Registration"
@@ -331,6 +335,25 @@ export default function InstrumentRegistrationPage() {
                       >
                         <Pencil className="w-3 h-3" />
                         <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedInstrument(inst.id);
+                          if (inst.associatedDevice && inst.associatedDevice !== 'Unassigned') {
+                            setSelectedDatalogger(inst.associatedDevice);
+                          }
+                          navigate('/instrumentation/channel-mapping');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold cursor-pointer"
+                        title={
+                          inst.associatedDevice && inst.associatedDevice !== 'Unassigned'
+                            ? `Open Channel Mapping for ${inst.associatedDevice}`
+                            : 'Open Channel Mapping'
+                        }
+                      >
+                        <span>Channel Mapping</span>
+                        <ArrowRight className="w-3 h-3" />
                       </button>
                       <button
                         type="button"

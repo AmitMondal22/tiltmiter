@@ -54,7 +54,7 @@ export default function ChannelMappingPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5 font-sans">
+    <div className="max-w-7xl mx-auto space-y-4 font-sans">
       <InstrumentationHeader
         breadcrumb="Instrumentation / Channel Mapping"
         title="Channel Mapping"

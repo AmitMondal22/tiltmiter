@@ -24,6 +24,8 @@ export default function CalibrationUnitsPage() {
     projectContext,
     instruments,
     calibrations,
+    selectedInstrument: selectedId,
+    setSelectedInstrument: setSelectedId,
     refreshInstrumentation,
     updateCalibration,
   } = useInstrumentation();
@@ -31,14 +33,6 @@ export default function CalibrationUnitsPage() {
   useEffect(() => {
     refreshInstrumentation();
   }, [refreshInstrumentation]);
-
-  const [selectedId, setSelectedId] = useState(instruments[0]?.id || '');
-
-  useEffect(() => {
-    if (instruments.length > 0 && (!selectedId || !instruments.some(i => i.id === selectedId))) {
-      setSelectedId(instruments[0].id);
-    }
-  }, [instruments, selectedId]);
   const [form, setForm] = useState({
     rawUnit: 'Hz',
     engineeringUnit: 'kPa',
@@ -82,7 +76,7 @@ export default function CalibrationUnitsPage() {
   const inputCls = 'w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500';
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5 font-sans">
+    <div className="max-w-7xl mx-auto space-y-4 font-sans">
       <InstrumentationHeader
         breadcrumb="Instrumentation / Calibration & Units"
         title="Calibration & Units"

@@ -80,6 +80,7 @@ export default function MapPicker({
     // Create target pin DOM element
     const targetEl = document.createElement('div');
     targetEl.style.cursor = readOnlyRef.current ? 'default' : 'grab';
+    targetEl.style.zIndex = '20';
     targetEl.innerHTML = `
       <div style="display:flex;flex-direction:column;align-items:center;pointer-events:auto;">
         <div style="background:#2563eb;color:#ffffff;padding:2px 8px;border-radius:9999px;font-size:10px;font-weight:800;box-shadow:0 3px 8px rgba(37,99,235,0.45);border:1.5px solid #ffffff;white-space:nowrap;margin-bottom:2px;">
@@ -99,6 +100,7 @@ export default function MapPicker({
     })
       .setLngLat([initialLng, initialLat])
       .addTo(map);
+    targetMarker.getElement().style.zIndex = '30';
 
     targetMarkerRef.current = targetMarker;
 
@@ -190,13 +192,11 @@ export default function MapPicker({
 
       const el = document.createElement('div');
       el.style.cursor = onSelectDevice ? 'pointer' : 'default';
+      el.style.pointerEvents = onSelectDevice ? 'auto' : 'none';
+      el.title = d.name || d.id;
+      const dotBg = isSelectedDev ? '#f59e0b' : (isOnline ? '#10b981' : '#94a3b8');
       el.innerHTML = `
-        <div style="display:flex;flex-direction:column;align-items:center;">
-          <div style="background:${isSelectedDev ? '#2563eb' : (isOnline ? '#059669' : '#d97706')};color:#ffffff;padding:2px 6px;border-radius:6px;font-size:9px;font-family:monospace;font-weight:800;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.4);border:1px solid #ffffff;margin-bottom:2px;">
-            ${d.name || d.id}
-          </div>
-          <div style="width:10px;height:10px;border-radius:50%;background:${isSelectedDev ? '#3b82f6' : (isOnline ? '#10b981' : '#f59e0b')};border:2px solid #ffffff;box-shadow:0 2px 4px rgba(0,0,0,0.5);"></div>
-        </div>
+        <div style="width:13px;height:13px;border-radius:50%;background:${dotBg};border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.65);"></div>
       `;
 
       if (onSelectDevice) {
@@ -208,10 +208,11 @@ export default function MapPicker({
 
       const marker = new maplibregl.Marker({
         element: el,
-        anchor: 'bottom',
+        anchor: 'center',
       })
         .setLngLat([devLng, devLat])
         .addTo(map);
+      marker.getElement().style.zIndex = '5';
 
       siblingMarkersRef.current.push(marker);
     });
@@ -317,6 +318,27 @@ export default function MapPicker({
           <div className="absolute bottom-2 left-2 z-10 px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur-md text-white text-[10px] font-medium flex items-center gap-1.5 pointer-events-none">
             <CheckCircle className="w-3 h-3 text-emerald-400 shrink-0" />
             <span>Click anywhere on the Satellite map or drag the blue pin to set exact GPS coordinates</span>
+          </div>
+        )}
+
+        {/* Corner Color Legend */}
+        {deployedDevices.length > 0 && (
+          <div className="absolute bottom-2 right-2 z-10 px-2.5 py-1.5 rounded-lg bg-black/80 backdrop-blur-md text-white text-[10px] font-semibold flex items-center gap-3 pointer-events-none border border-white/15">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#2563eb] border border-white inline-block" />
+              <span>Target Pin</span>
+            </span>
+            {deployedDevices.map((d) => {
+              const isSel = selectedDeviceId && String(d.id) === String(selectedDeviceId);
+              const isOn = (d.status || 'ONLINE') === 'ONLINE';
+              const dotCls = isSel ? 'bg-[#f59e0b]' : (isOn ? 'bg-[#10b981]' : 'bg-[#94a3b8]');
+              return (
+                <span key={d.id} className="inline-flex items-center gap-1.5">
+                  <span className={`w-2.5 h-2.5 rounded-full ${dotCls} border border-white inline-block`} />
+                  <span>{d.name || d.id}</span>
+                </span>
+              );
+            })}
           </div>
         )}
       </div>

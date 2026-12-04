@@ -91,15 +91,21 @@ export function InstrumentationFooterNav({
   const navigate = useNavigate();
 
   return (
-    <div className="space-y-2 pt-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {savedMessage ? (
-          <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-lg">
-            {savedMessage}
-          </span>
-        ) : <span />}
+    <div className="pt-1 pb-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {savedMessage ? (
+            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-lg">
+              {savedMessage}
+            </span>
+          ) : (
+            <p className="text-[11px] text-slate-400">
+              Instrumentation records, channel mappings, calibration profiles, installations, and commissioning checklists are persisted to PostgreSQL.
+            </p>
+          )}
+        </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 ml-auto">
           {prevPath && (
             <button
               type="button"
@@ -132,10 +138,6 @@ export function InstrumentationFooterNav({
           )}
         </div>
       </div>
-
-      <p className="text-[10px] text-slate-400 leading-relaxed">
-        Instrumentation records, channel mappings, calibration profiles, installations, and commissioning checklists are persisted to PostgreSQL.
-      </p>
     </div>
   );
 }

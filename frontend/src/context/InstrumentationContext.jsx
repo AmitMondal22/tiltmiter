@@ -67,6 +67,7 @@ export function InstrumentationProvider({ children }) {
   const [devices, setDevices] = useState([]);
   const [instruments, setInstruments] = useState([]);
   const [selectedDatalogger, setSelectedDataloggerState] = useState('');
+  const [selectedInstrument, setSelectedInstrument] = useState('');
   const [channels, setChannels] = useState(DEFAULT_CHANNELS);
   const [calibrations, setCalibrations] = useState({});
   const [installations, setInstallations] = useState({});
@@ -165,6 +166,9 @@ export function InstrumentationProvider({ children }) {
 
       const instList = Array.isArray(instRes?.instruments) ? instRes.instruments : [];
       hydrateInstruments(instList);
+      setSelectedInstrument(prev =>
+        prev && instList.some(i => i.id === prev) ? prev : (instList[0]?.id || '')
+      );
 
       const dataloggers = devList.filter(
         d => d.category === 'Datalogger' || String(d.deviceModel || '').startsWith('GNX-')
@@ -359,6 +363,8 @@ export function InstrumentationProvider({ children }) {
         instruments,
         selectedDatalogger,
         setSelectedDatalogger,
+        selectedInstrument,
+        setSelectedInstrument,
         channels,
         calibrations,
         installations,

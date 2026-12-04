@@ -693,6 +693,13 @@ export async function createInstrument(data) {
   });
 }
 
+export async function updateInstrument(id, data) {
+  return await request(`/instruments/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
 export async function updateInstrumentThresholds(id, thresholds) {
   return await request(`/instruments/${encodeURIComponent(id)}/thresholds`, {
     method: 'PUT',

@@ -3,6 +3,7 @@ import {
   getDevices,
   getInstruments,
   createInstrument,
+  updateInstrument as apiUpdateInstrument,
   updateInstrumentThresholds as apiUpdateThresholds,
   deleteInstrument as apiDeleteInstrument,
   getDataloggerChannels,
@@ -48,7 +49,7 @@ export const INSTRUMENT_TYPES = [
 
 const DEFAULT_CHANNELS = Array.from({ length: 8 }, (_, idx) => ({
   channel: `CH ${idx + 1}`,
-  interfaceType: 'Vibrating wire',
+  interfaceType: '',
   instrumentId: 'Unassigned',
 }));
 
@@ -63,7 +64,6 @@ const DEFAULT_CHECKLIST = [
 const InstrumentationContext = createContext(null);
 
 export function InstrumentationProvider({ children }) {
-  const [projectContext] = useState('Highway Slope Monitoring / Section A');
   const [devices, setDevices] = useState([]);
   const [instruments, setInstruments] = useState([]);
   const [selectedDatalogger, setSelectedDataloggerState] = useState('');
@@ -140,7 +140,7 @@ export function InstrumentationProvider({ children }) {
         setChannels(
           res.channels.map(ch => ({
             channel: ch.channelCode,
-            interfaceType: ch.interfaceType || 'Vibrating wire',
+            interfaceType: ch.instrumentId ? (ch.interfaceType || 'Vibrating wire') : '',
             instrumentId: ch.instrumentId || 'Unassigned',
           }))
         );
@@ -169,9 +169,9 @@ export function InstrumentationProvider({ children }) {
       const dataloggers = devList.filter(
         d => d.category === 'Datalogger' || String(d.deviceModel || '').startsWith('GNX-')
       );
-      const defaultLogger = dataloggers[0]?.id || devList[0]?.id || '';
+      const defaultLogger = dataloggers[0]?.id || '';
       setSelectedDataloggerState(prev => {
-        const next = prev && devList.some(d => d.id === prev) ? prev : defaultLogger;
+        const next = prev && dataloggers.some(d => d.id === prev) ? prev : defaultLogger;
         if (next) loadChannelsForDatalogger(next);
         return next;
       });
@@ -202,6 +202,10 @@ export function InstrumentationProvider({ children }) {
     latitude: d.latitude !== null && d.latitude !== undefined ? String(d.latitude) : '',
     longitude: d.longitude !== null && d.longitude !== undefined ? String(d.longitude) : '',
   }));
+
+  const projectContext = selectedDatalogger
+    ? `Datalogger: ${selectedDatalogger} · ${instruments.length} instrument(s)`
+    : `${instruments.length} instrument(s) · ${devices.length} device(s)`;
 
   const registerInstrument = async (inst) => {
     const cleanId = String(inst.id || '').trim().toUpperCase();
@@ -238,8 +242,15 @@ export function InstrumentationProvider({ children }) {
   };
 
   const updateInstrumentThresholds = async (id, thresholds) => {
+    const res = await apiUpdateThresholds(id, thresholds);
     setInstruments(prev => prev.map(i => (i.id === id ? { ...i, thresholds } : i)));
-    await apiUpdateThresholds(id, thresholds).catch(() => {});
+    return res;
+  };
+
+  const updateInstrumentById = async (id, data) => {
+    const res = await apiUpdateInstrument(id, data);
+    await refreshInstrumentation();
+    return res;
   };
 
   const deleteInstrumentById = async (id) => {
@@ -248,9 +259,28 @@ export function InstrumentationProvider({ children }) {
   };
 
   const assignChannelInstrument = (channelName, instrumentId) => {
+    const cleanId = instrumentId || 'Unassigned';
+    const instObj = instruments.find(i => i.id === cleanId);
+    const instMeta = instObj ? INSTRUMENT_TYPES.find(t => t.id === instObj.type) : null;
+    const defaultIface = instMeta?.compatibleInterfaces?.[0] || 'Vibrating wire';
+
     setChannels(prev =>
       prev.map(ch =>
-        ch.channel === channelName ? { ...ch, instrumentId: instrumentId || 'Unassigned' } : ch
+        ch.channel === channelName
+          ? {
+              ...ch,
+              instrumentId: cleanId,
+              interfaceType: cleanId === 'Unassigned' ? '' : (ch.interfaceType || defaultIface),
+            }
+          : ch
+      )
+    );
+  };
+
+  const assignChannelInterface = (channelName, interfaceType) => {
+    setChannels(prev =>
+      prev.map(ch =>
+        ch.channel === channelName ? { ...ch, interfaceType: interfaceType || '' } : ch
       )
     );
   };
@@ -261,7 +291,7 @@ export function InstrumentationProvider({ children }) {
       selectedDatalogger,
       channels.map(ch => ({
         channelCode: ch.channel,
-        interfaceType: ch.interfaceType,
+        interfaceType: ch.instrumentId === 'Unassigned' ? null : (ch.interfaceType || 'Vibrating wire'),
         instrumentId: ch.instrumentId === 'Unassigned' ? null : ch.instrumentId,
       }))
     );
@@ -337,9 +367,11 @@ export function InstrumentationProvider({ children }) {
         getChecklistForInstrument,
         refreshInstrumentation,
         registerInstrument,
+        updateInstrumentById,
         updateInstrumentThresholds,
         deleteInstrumentById,
         assignChannelInstrument,
+        assignChannelInterface,
         saveChannelMappings,
         updateCalibration,
         updateInstallation,

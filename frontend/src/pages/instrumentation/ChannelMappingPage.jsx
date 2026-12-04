@@ -1,15 +1,30 @@
 import React, { useState, useEffect } from 'react';
-import { useInstrumentation } from '../../context/InstrumentationContext';
+import { useInstrumentation, INSTRUMENT_TYPES } from '../../context/InstrumentationContext';
 import {
   InstrumentIcon,
   InstrumentationHeader,
   InstrumentationFooterNav,
 } from '../../components/InstrumentationShared';
 
+const CHANNEL_INTERFACES = Array.from(
+  new Set([
+    'Vibrating wire',
+    'RS485 / Modbus',
+    '4-20 mA',
+    'Digital',
+    'Pulse counter',
+    'Analog',
+    'SDI-12',
+    'Thermistor',
+    'Wheatstone bridge',
+    'Potentiometric',
+    ...INSTRUMENT_TYPES.flatMap(t => t.compatibleInterfaces || []),
+  ])
+);
+
 export default function ChannelMappingPage() {
   const {
     projectContext,
-    devices,
     dataloggers,
     selectedDatalogger,
     setSelectedDatalogger,
@@ -17,6 +32,7 @@ export default function ChannelMappingPage() {
     instruments,
     refreshInstrumentation,
     assignChannelInstrument,
+    assignChannelInterface,
     saveChannelMappings,
   } = useInstrumentation();
 
@@ -25,7 +41,7 @@ export default function ChannelMappingPage() {
   }, [refreshInstrumentation]);
 
   const [savedMsg, setSavedMsg] = useState('');
-  const loggerOptions = dataloggers?.length > 0 ? dataloggers : (devices || []);
+  const loggerOptions = dataloggers || [];
 
   const handleSavePreview = async () => {
     try {
@@ -91,7 +107,16 @@ export default function ChannelMappingPage() {
                       {ch.channel}
                     </td>
                     <td className="py-3 px-3 text-slate-600 align-middle">
-                      {ch.interfaceType}
+                      <select
+                        value={ch.interfaceType || ''}
+                        onChange={e => assignChannelInterface(ch.channel, e.target.value)}
+                        className="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                      >
+                        <option value="">-- None --</option>
+                        {CHANNEL_INTERFACES.map(iface => (
+                          <option key={iface} value={iface}>{iface}</option>
+                        ))}
+                      </select>
                     </td>
                     <td className="py-2.5 px-3 space-y-1.5">
                       {assignedInst && (

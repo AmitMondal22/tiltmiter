@@ -63,14 +63,15 @@ export default function DevicesPage() {
   const [dmsLat, setDmsLat] = useState({ deg: '', min: '', sec: '', dir: 'N' });
   const [dmsLng, setDmsLng] = useState({ deg: '', min: '', sec: '', dir: 'E' });
 
-  const [showOptionalFields, setShowOptionalFields] = useState(false);
   const [quickReg, setQuickReg] = useState({
     id: '',
+    name: '',
     serialNumber: '',
     category: 'Datalogger',
     deviceModel: 'GNX-GEO8',
     protocol: 'LoRaWAN',
     networkIdentity: '',
+    imageUrl: '',
   });
   const [quickSaving, setQuickSaving] = useState(false);
 
@@ -141,7 +142,6 @@ export default function DevicesPage() {
 
   const handleOpenAdd = () => {
     setEditingDevice(null);
-    setShowOptionalFields(false);
     setFormData({
       id: '',
       name: '',
@@ -150,124 +150,28 @@ export default function DevicesPage() {
       deviceModel: 'GNX-GEO8',
       protocol: 'LoRaWAN',
       networkIdentity: '',
-      sensorType: 'Inclinometer',
-      organizationId: '',
-      projectId: '',
-      siteId: '',
-      structureId: '',
-      latitude: '',
-      longitude: '',
-      macAddress: '',
-      status: 'ONLINE',
-      gaugeLength_mm: 1000,
-      sleep_count: 15,
-      wake_count: 30,
-      calibrate: false,
       imageUrl: '',
     });
-    setCoordInputType(coordViewFormat);
-    setDmsLat({ deg: '', min: '', sec: '', dir: 'N' });
-    setDmsLng({ deg: '', min: '', sec: '', dir: 'E' });
     setModalOpen(true);
   };
 
   const handleOpenEdit = (dev, e) => {
     e?.stopPropagation();
     setEditingDevice(dev);
-    setShowOptionalFields(true);
-
-    // 1. Resolve parent structure & site
-    const devSiteId = dev.siteId || '';
-    const parentStruct = dev.structureId 
-      ? structuresList.find(st => String(st.id) === String(dev.structureId) || String(st.structureId || '') === String(dev.structureId))
-      : null;
-
-    const effectiveSiteId = devSiteId || parentStruct?.siteId || '';
-    const parentSite = effectiveSiteId 
-      ? sitesList.find(s => String(s.id) === String(effectiveSiteId) || String(s.siteId || '') === String(effectiveSiteId))
-      : null;
-
-    // 2. Resolve organization from dev, site, project, or structure
-    const parentProject = parentSite?.projectId 
-      ? projectsList.find(p => String(p.id) === String(parentSite.projectId))
-      : null;
-
-    let orgId = dev.organizationId ? String(dev.organizationId) : '';
-    if (!orgId && parentSite?.organizationId) {
-      orgId = String(parentSite.organizationId);
-    }
-    if (!orgId && parentProject?.organizationId) {
-      orgId = String(parentProject.organizationId);
-    }
-    if (!orgId && parentStruct?.organizationId) {
-      orgId = String(parentStruct.organizationId);
-    }
-    if (!orgId && orgsList.length === 1) {
-      orgId = String(orgsList[0].id);
-    }
-
     setFormData({
       id: dev.id,
-      name: dev.name,
+      name: dev.name || dev.id,
       serialNumber: dev.serialNumber || '',
       category: dev.category || 'Standalone device',
       deviceModel: dev.deviceModel || 'InclinoX',
       protocol: dev.communicationType || 'LoRaWAN',
       networkIdentity: dev.networkIdentity || '',
-      sensorType: dev.sensorType || 'Inclinometer',
-      organizationId: orgId,
-      projectId: dev.projectId ? String(dev.projectId) : (parentProject?.id ? String(parentProject.id) : ''),
-      siteId: effectiveSiteId,
-      structureId: dev.structureId || '',
-      latitude: dev.latitude !== undefined && dev.latitude !== null ? dev.latitude : '',
-      longitude: dev.longitude !== undefined && dev.longitude !== null ? dev.longitude : '',
-      macAddress: dev.macAddress || '',
-      status: dev.status || 'ONLINE',
-      gaugeLength_mm: dev.gaugeLength_mm !== undefined && dev.gaugeLength_mm !== null ? dev.gaugeLength_mm : 1000,
-      sleep_count: dev.sleep_count !== undefined && dev.sleep_count !== null ? dev.sleep_count : 15,
-      wake_count: dev.wake_count !== undefined && dev.wake_count !== null ? dev.wake_count : 30,
-      calibrate: Boolean(dev.calibrate),
       imageUrl: dev.imageUrl || '',
     });
-    setCoordInputType(coordViewFormat);
-    setDmsLat(ddToDms(dev.latitude, true));
-    setDmsLng(ddToDms(dev.longitude, false));
     setModalOpen(true);
   };
 
-  // Filtered projects: if organization selected, filter by org; otherwise show all projects
-  const filteredProjects = formData.organizationId
-    ? projectsList.filter(p => String(p.organizationId) === String(formData.organizationId))
-    : projectsList;
-
-  // Filtered sites: if organization or project selected, filter accordingly; otherwise show all sites
-  const filteredSites = sitesList.filter(s => {
-    if (formData.projectId && String(s.projectId) !== String(formData.projectId)) return false;
-    if (formData.organizationId) {
-      if (s.organizationId && String(s.organizationId) === String(formData.organizationId)) return true;
-      if (s.projectId) {
-        const prj = projectsList.find(p => String(p.id) === String(s.projectId));
-        if (prj && String(prj.organizationId) === String(formData.organizationId)) return true;
-      }
-      return false;
-    }
-    return true;
-  });
-
-  // Filtered structures: if site selected, filter by site; otherwise show all structures
-  const filteredStructures = formData.siteId
-    ? structuresList.filter(st => {
-        const targetSite = String(formData.siteId).trim().toLowerCase();
-        if (st.siteId && String(st.siteId).trim().toLowerCase() === targetSite) return true;
-        if (st.site && (
-          String(st.site.id || '').trim().toLowerCase() === targetSite ||
-          String(st.site.siteId || '').trim().toLowerCase() === targetSite
-        )) return true;
-        return false;
-      })
-    : structuresList;
-
-  const handleImageFileSelect = (e) => {
+  const handleImageUpload = (e, onLoaded) => {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
@@ -280,30 +184,18 @@ export default function DevicesPage() {
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => {
-      setFormData(prev => ({ ...prev, imageUrl: reader.result }));
-    };
+    reader.onload = () => onLoaded(reader.result);
     reader.readAsDataURL(file);
   };
 
-  const handleConfigImageFileSelect = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
-    if (!file.type.startsWith('image/')) {
-      setMsg({ type: 'error', text: 'Please select a valid image file (PNG, JPG, WebP).' });
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setMsg({ type: 'error', text: 'Image file size must be less than 5 MB.' });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setConfigForm(prev => ({ ...prev, imageUrl: reader.result }));
-    };
-    reader.readAsDataURL(file);
-  };
+  const handleImageFileSelect = (e) =>
+    handleImageUpload(e, (result) => setFormData(prev => ({ ...prev, imageUrl: result })));
+
+  const handleQuickImageFileSelect = (e) =>
+    handleImageUpload(e, (result) => setQuickReg(prev => ({ ...prev, imageUrl: result })));
+
+  const handleConfigImageFileSelect = (e) =>
+    handleImageUpload(e, (result) => setConfigForm(prev => ({ ...prev, imageUrl: result })));
 
   const handleOpenConfig = (dev, e) => {
     e?.stopPropagation();
@@ -335,17 +227,7 @@ export default function DevicesPage() {
       return;
     }
 
-    const sleepVal = formData.sleep_count !== undefined && formData.sleep_count !== '' && Number(formData.sleep_count) >= 15
-      ? Number(formData.sleep_count)
-      : (editingDevice?.sleep_count || 15);
-    const wakeVal = formData.wake_count !== undefined && formData.wake_count !== '' && Number(formData.wake_count) > 0
-      ? Number(formData.wake_count)
-      : (editingDevice?.wake_count || 30);
-    const gaugeVal = parseFloat(formData.gaugeLength_mm) || 1000;
-
-    const payload = {
-      ...formData,
-      id: trimmedId,
+    const basePayload = {
       name: String(formData.name || '').trim() || trimmedId,
       serialNumber: trimmedSerial,
       category: formData.category || 'Standalone device',
@@ -353,29 +235,27 @@ export default function DevicesPage() {
       protocol: formData.protocol || 'LoRaWAN',
       communicationType: formData.protocol || 'LoRaWAN',
       networkIdentity: String(formData.networkIdentity || '').trim() || null,
-      sleep_count: sleepVal,
-      wake_count: wakeVal,
-      gaugeLength_mm: gaugeVal,
-      status: formData.status || 'ONLINE',
-      organizationId: formData.organizationId && String(formData.organizationId).trim() !== '' ? Number(formData.organizationId) : null,
-      projectId: formData.projectId && String(formData.projectId).trim() !== '' ? Number(formData.projectId) : null,
-      structureId: formData.structureId && String(formData.structureId).trim() !== '' ? String(formData.structureId).trim() : null,
-      siteId: formData.siteId && String(formData.siteId).trim() !== '' ? String(formData.siteId).trim() : null,
-      latitude: formData.latitude !== '' && formData.latitude !== null && formData.latitude !== undefined && !isNaN(parseFloat(formData.latitude)) ? parseFloat(formData.latitude) : null,
-      longitude: formData.longitude !== '' && formData.longitude !== null && formData.longitude !== undefined && !isNaN(parseFloat(formData.longitude)) ? parseFloat(formData.longitude) : null,
       imageUrl: formData.imageUrl !== undefined && formData.imageUrl !== '' ? formData.imageUrl : null,
     };
+
     try {
       if (editingDevice) {
-        const res = await updateDevice(editingDevice.id, payload);
-        const updatedDev = res?.device || { ...editingDevice, ...payload };
+        const res = await updateDevice(editingDevice.id, basePayload);
+        const updatedDev = res?.device || { ...editingDevice, ...basePayload };
         setDevicesList(prev => prev.map(d => d.id === editingDevice.id ? { ...d, ...updatedDev } : d));
         setMsg({ type: 'success', text: `Device ${editingDevice.id} updated successfully.` });
       } else {
-        const res = await createDevice(payload);
-        const newDev = res?.device || { ...payload, battery: '100%', signal: '14' };
+        const createPayload = {
+          id: trimmedId,
+          ...basePayload,
+          sleep_count: 15,
+          wake_count: 30,
+          status: 'ONLINE',
+        };
+        const res = await createDevice(createPayload);
+        const newDev = res?.device || { ...createPayload, battery: '100%', signal: '14' };
         setDevicesList(prev => [...prev, newDev]);
-        setMsg({ type: 'success', text: `Device ${payload.id} created successfully.` });
+        setMsg({ type: 'success', text: `Device ${createPayload.id} created successfully.` });
       }
       setModalOpen(false);
     } catch (err) {
@@ -456,13 +336,14 @@ export default function DevicesPage() {
     try {
       const payload = {
         id: trimmedId,
-        name: trimmedId,
+        name: String(quickReg.name || '').trim() || trimmedId,
         serialNumber: trimmedSerial,
         category: quickReg.category || 'Datalogger',
         deviceModel: quickReg.deviceModel || 'GNX-GEO8',
         protocol: quickReg.protocol || 'LoRaWAN',
         communicationType: quickReg.protocol || 'LoRaWAN',
         networkIdentity: String(quickReg.networkIdentity || '').trim() || null,
+        imageUrl: quickReg.imageUrl ? quickReg.imageUrl : null,
         sleep_count: 15,
         wake_count: 30,
         status: 'ONLINE',
@@ -472,11 +353,13 @@ export default function DevicesPage() {
       setDevicesList(prev => [...prev, newDev]);
       setQuickReg({
         id: '',
+        name: '',
         serialNumber: '',
         category: 'Datalogger',
         deviceModel: 'GNX-GEO8',
         protocol: 'LoRaWAN',
         networkIdentity: '',
+        imageUrl: '',
       });
       setMsg({ type: 'success', text: `Device ${trimmedId} registered in inventory.` });
     } catch (err) {
@@ -559,7 +442,7 @@ export default function DevicesPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-slate-700 font-semibold mb-1">Device name / ID *</label>
+            <label className="block text-slate-700 font-semibold mb-1">Device ID *</label>
             <input
               type="text"
               required
@@ -567,6 +450,16 @@ export default function DevicesPage() {
               onChange={e => setQuickReg({ ...quickReg, id: e.target.value })}
               placeholder="e.g. GNX-001"
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1">Device Name</label>
+            <input
+              type="text"
+              value={quickReg.name}
+              onChange={e => setQuickReg({ ...quickReg, name: e.target.value })}
+              placeholder="e.g. Slope Node 01 (defaults to ID)"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <div>
@@ -592,17 +485,6 @@ export default function DevicesPage() {
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
-            {(() => {
-              const { Icon, color, bg, border } = getDeviceIconMeta(quickReg.category, quickReg.deviceModel);
-              return (
-                <div className="mt-2 inline-flex items-center gap-2">
-                  <span className={`w-7 h-7 rounded-lg ${bg} border ${border} inline-flex items-center justify-center`}>
-                    <Icon className="w-4 h-4" style={{ color }} />
-                  </span>
-                  <span className="font-semibold text-slate-800">{quickReg.category}</span>
-                </div>
-              );
-            })()}
           </div>
 
           <div>
@@ -640,6 +522,54 @@ export default function DevicesPage() {
               placeholder="e.g. 0018B20000000001"
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
+          </div>
+
+          {/* Hardware Installation Photo */}
+          <div className="md:col-span-2">
+            <label className="block text-slate-700 font-semibold mb-1">Hardware Installation Photo</label>
+            <div className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/80">
+              {quickReg.imageUrl ? (
+                <div className="relative w-14 h-14 rounded-xl overflow-hidden border border-slate-200 bg-white shadow-2xs flex-shrink-0">
+                  <img
+                    src={formatAssetUrl(quickReg.imageUrl)}
+                    alt="Hardware preview"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              ) : (
+                <div className="w-14 h-14 rounded-xl border-2 border-dashed border-slate-300 bg-white flex flex-col items-center justify-center text-slate-400 shadow-2xs flex-shrink-0">
+                  <Camera className="w-4 h-4 text-slate-300 mb-0.5" />
+                  <span className="text-[8px] font-bold text-slate-400 uppercase">No Image</span>
+                </div>
+              )}
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition-colors cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{quickReg.imageUrl ? 'Replace Image' : 'Upload Image'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleQuickImageFileSelect}
+                    />
+                  </label>
+                  {quickReg.imageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setQuickReg(prev => ({ ...prev, imageUrl: '' }))}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-semibold text-xs transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Remove Image</span>
+                    </button>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  Optional physical hardware installation photo. Stored in server <code className="font-mono text-slate-700 font-semibold">/uploads/device_image/</code> and saved in database.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1092,10 +1022,10 @@ export default function DevicesPage() {
                     Register a Device in Inventory
                   </div>
 
-                  {/* Row 1: Device name / ID * & Serial number * */}
+                  {/* Row 1: Device ID *, Device Name & Serial number * */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">Device name / ID *</label>
+                      <label className="block text-slate-700 font-semibold mb-1">Device ID *</label>
                       <input
                         type="text"
                         required
@@ -1108,6 +1038,17 @@ export default function DevicesPage() {
                     </div>
 
                     <div>
+                      <label className="block text-slate-700 font-semibold mb-1">Device Name</label>
+                      <input
+                        type="text"
+                        value={formData.name}
+                        onChange={e => setFormData({ ...formData, name: e.target.value })}
+                        placeholder="e.g. Slope Node 01 (defaults to ID)"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
                       <label className="block text-slate-700 font-semibold mb-1">Serial number *</label>
                       <input
                         type="text"
@@ -1133,17 +1074,6 @@ export default function DevicesPage() {
                           <option key={c} value={c}>{c}</option>
                         ))}
                       </select>
-                      {(() => {
-                        const { Icon, color, bg, border } = getDeviceIconMeta(formData.category, formData.deviceModel);
-                        return (
-                          <div className="mt-2 inline-flex items-center gap-2">
-                            <span className={`w-7 h-7 rounded-lg ${bg} border ${border} inline-flex items-center justify-center`}>
-                              <Icon className="w-4 h-4" style={{ color }} />
-                            </span>
-                            <span className="font-semibold text-slate-800">{formData.category || 'Datalogger'}</span>
-                          </div>
-                        );
-                      })()}
                     </div>
 
                     <div>
@@ -1186,389 +1116,6 @@ export default function DevicesPage() {
                       />
                     </div>
                   </div>
-                </div>
-
-                {/* Collapsible Optional Allocation, Location & Hardware Section */}
-                <div className="border border-slate-200 rounded-xl overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setShowOptionalFields(prev => !prev)}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100/80 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
-                  >
-                    <span>Optional: Display Name, Project / Site Allocation, Coordinates &amp; Photo</span>
-                    {showOptionalFields ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
-                  </button>
-
-                  {showOptionalFields && (
-                    <div className="p-3.5 space-y-3.5 bg-white border-t border-slate-200">
-                      <div>
-                        <label className="block text-slate-700 font-semibold mb-1">
-                          Display Name <span className="text-[10px] text-slate-500 font-normal">(Optional — defaults to Device ID)</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={formData.name}
-                          onChange={e => setFormData({ ...formData, name: e.target.value })}
-                          placeholder="e.g. Sensor Node 01"
-                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                        />
-                      </div>
-
-                {/* 1. Select Organization (Optional) */}
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1 flex items-center justify-between">
-                    <span>1. Organization <span className="text-[10px] text-slate-500 font-normal">(Optional)</span></span>
-                    {orgsList.length > 0 && <span className="text-[10px] text-slate-500 font-normal">{orgsList.length} registered</span>}
-                  </label>
-                  <select
-                    value={formData.organizationId || ''}
-                    onChange={e => {
-                      const newOrgId = e.target.value;
-                      setFormData(prev => ({
-                        ...prev,
-                        organizationId: newOrgId,
-                      }));
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  >
-                    <option value="">-- No Organization (Optional) --</option>
-                    {orgsList.map(o => (
-                      <option key={o.id} value={o.id}>{o.name}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* 2. Select Parent Project (Optional) */}
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1 flex items-center justify-between">
-                    <span>2. Parent Project <span className="text-[10px] text-slate-500 font-normal">(Optional)</span></span>
-                    <span className="text-[10px] text-slate-500 font-normal">
-                      {filteredProjects.length} available
-                    </span>
-                  </label>
-                  <select
-                    value={formData.projectId || ''}
-                    onChange={e => {
-                      const newProjId = e.target.value;
-                      const matchedProj = projectsList.find(p => String(p.id) === String(newProjId));
-                      setFormData(prev => ({
-                        ...prev,
-                        projectId: newProjId,
-                        organizationId: prev.organizationId || (matchedProj?.organizationId ? String(matchedProj.organizationId) : ''),
-                      }));
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  >
-                    <option value="">-- No Project (Optional) --</option>
-                    {filteredProjects.map(p => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* 3. Select Location Site (Optional) */}
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1 flex items-center justify-between">
-                    <span>3. Location Site <span className="text-[10px] text-slate-500 font-normal">(Optional)</span></span>
-                    <span className="text-[10px] text-slate-500 font-normal">
-                      {filteredSites.length} available
-                    </span>
-                  </label>
-                  <select
-                    value={formData.siteId || ''}
-                    onChange={e => {
-                      const newSiteId = e.target.value;
-                      const targetSite = sitesList.find(s => String(s.id) === String(newSiteId) || String(s.siteId) === String(newSiteId));
-                      const autoOrgId = formData.organizationId || targetSite?.organizationId || (projectsList.find(p => String(p.id) === String(targetSite?.projectId))?.organizationId) || '';
-                      const autoProjId = formData.projectId || targetSite?.projectId || '';
-
-                      setFormData(prev => ({
-                        ...prev,
-                        siteId: newSiteId,
-                        organizationId: autoOrgId ? String(autoOrgId) : prev.organizationId,
-                        projectId: autoProjId ? String(autoProjId) : prev.projectId,
-                        // NOTE: Latitude and Longitude are strictly NOT auto-filled on site selection
-                      }));
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  >
-                    <option value="">-- No Location Site (Optional) --</option>
-                    {filteredSites.map(s => (
-                      <option key={s.id || s.siteId} value={s.id || s.siteId}>
-                        {s.name} ({s.id || s.siteId})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* 4. Select Attach to Structural Asset (Optional) */}
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1 flex items-center justify-between">
-                    <span>4. Attach to Structural Asset <span className="text-[10px] text-slate-500 font-normal">(Optional)</span></span>
-                    <span className="text-[10px] text-slate-500 font-normal">
-                      {filteredStructures.length} available
-                    </span>
-                  </label>
-                  <select
-                    value={formData.structureId || ''}
-                    onChange={e => {
-                      const stId = e.target.value;
-                      const st = structuresList.find(s => String(s.id) === String(stId));
-                      setFormData(prev => ({
-                        ...prev,
-                        structureId: stId,
-                        siteId: prev.siteId || (st?.siteId ? String(st.siteId) : ''),
-                        organizationId: prev.organizationId || (st?.organizationId ? String(st.organizationId) : ''),
-                        // NOTE: Latitude and Longitude are strictly NOT auto-filled on asset selection
-                      }));
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  >
-                    <option value="">-- No Asset (Standalone Node) (Optional) --</option>
-                    {filteredStructures.map(st => (
-                      <option key={st.id} value={st.id}>
-                        {st.name} ({st.type || 'Slope Asset'})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Status & Gauge Length */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-slate-700 font-semibold mb-1">Device Status</label>
-                    <select
-                      value={formData.status || 'ONLINE'}
-                      onChange={e => setFormData({ ...formData, status: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    >
-                      <option value="ONLINE">ONLINE</option>
-                      <option value="OFFLINE">OFFLINE</option>
-                      <option value="MAINTENANCE">MAINTENANCE</option>
-                      <option value="WARNING">WARNING</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-slate-700 font-semibold mb-1">Gauge Length (mm)</label>
-                    <input
-                      type="number"
-                      step="1"
-                      value={formData.gaugeLength_mm ?? 1000}
-                      onChange={e => setFormData({ ...formData, gaugeLength_mm: e.target.value })}
-                      placeholder="1000"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    />
-                  </div>
-                </div>
-
-                {/* Geographic Coordinates (Fast Select: Decimal Degrees (DD) or Degrees, Minutes, Seconds (DMS)) */}
-                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-slate-800 font-bold text-xs">Geographic Coordinates</span>
-                    <div className="flex items-center bg-white border border-slate-200 rounded-xl p-0.5 text-[11px] font-bold shadow-2xs">
-                      <button
-                        type="button"
-                        onClick={() => setCoordInputType('DD')}
-                        className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                          coordInputType === 'DD'
-                            ? 'bg-blue-600 text-white shadow-2xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        Decimal Degrees (DD)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDmsLat(ddToDms(formData.latitude, true));
-                          setDmsLng(ddToDms(formData.longitude, false));
-                          setCoordInputType('DMS');
-                        }}
-                        className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                          coordInputType === 'DMS'
-                            ? 'bg-blue-600 text-white shadow-2xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        Degrees, Minutes, Seconds (DMS)
-                      </button>
-                    </div>
-                  </div>
-
-                  {coordInputType === 'DD' ? (
-                    <div className="space-y-2">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-slate-700 font-semibold mb-1">Latitude (DD)</label>
-                          <input
-                            type="number"
-                            step="any"
-                            value={formData.latitude ?? ''}
-                            onChange={e => {
-                              const val = e.target.value;
-                              setFormData({ ...formData, latitude: val });
-                              setDmsLat(ddToDms(val, true));
-                            }}
-                            placeholder="e.g. 26.7271"
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-slate-700 font-semibold mb-1">Longitude (DD)</label>
-                          <input
-                            type="number"
-                            step="any"
-                            value={formData.longitude ?? ''}
-                            onChange={e => {
-                              const val = e.target.value;
-                              setFormData({ ...formData, longitude: val });
-                              setDmsLng(ddToDms(val, false));
-                            }}
-                            placeholder="e.g. 88.4315"
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                        </div>
-                      </div>
-                      {(formData.latitude !== '' || formData.longitude !== '') && (
-                        <div className="text-[11px] font-mono text-slate-600 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200/80">
-                          <span className="font-sans font-semibold text-slate-500 mr-1.5">DMS Preview:</span>
-                          {formatLatLngPair(formData.latitude, formData.longitude, 'DMS')}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {/* Latitude DMS */}
-                      <div>
-                        <label className="block text-slate-700 font-semibold mb-1">Latitude (DMS)</label>
-                        <div className="grid grid-cols-4 gap-1.5">
-                          <input
-                            type="number"
-                            step="1"
-                            min="0"
-                            max="90"
-                            value={dmsLat.deg}
-                            onChange={e => {
-                              const next = { ...dmsLat, deg: e.target.value };
-                              setDmsLat(next);
-                              setFormData(prev => ({ ...prev, latitude: dmsToDd(next) }));
-                            }}
-                            placeholder="Deg °"
-                            className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                          <input
-                            type="number"
-                            step="1"
-                            min="0"
-                            max="59"
-                            value={dmsLat.min}
-                            onChange={e => {
-                              const next = { ...dmsLat, min: e.target.value };
-                              setDmsLat(next);
-                              setFormData(prev => ({ ...prev, latitude: dmsToDd(next) }));
-                            }}
-                            placeholder="Min '"
-                            className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                          <input
-                            type="number"
-                            step="any"
-                            min="0"
-                            max="59.999"
-                            value={dmsLat.sec}
-                            onChange={e => {
-                              const next = { ...dmsLat, sec: e.target.value };
-                              setDmsLat(next);
-                              setFormData(prev => ({ ...prev, latitude: dmsToDd(next) }));
-                            }}
-                            placeholder='Sec "'
-                            className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                          <select
-                            value={dmsLat.dir}
-                            onChange={e => {
-                              const next = { ...dmsLat, dir: e.target.value };
-                              setDmsLat(next);
-                              setFormData(prev => ({ ...prev, latitude: dmsToDd(next) }));
-                            }}
-                            className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          >
-                            <option value="N">N</option>
-                            <option value="S">S</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      {/* Longitude DMS */}
-                      <div>
-                        <label className="block text-slate-700 font-semibold mb-1">Longitude (DMS)</label>
-                        <div className="grid grid-cols-4 gap-1.5">
-                          <input
-                            type="number"
-                            step="1"
-                            min="0"
-                            max="180"
-                            value={dmsLng.deg}
-                            onChange={e => {
-                              const next = { ...dmsLng, deg: e.target.value };
-                              setDmsLng(next);
-                              setFormData(prev => ({ ...prev, longitude: dmsToDd(next) }));
-                            }}
-                            placeholder="Deg °"
-                            className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                          <input
-                            type="number"
-                            step="1"
-                            min="0"
-                            max="59"
-                            value={dmsLng.min}
-                            onChange={e => {
-                              const next = { ...dmsLng, min: e.target.value };
-                              setDmsLng(next);
-                              setFormData(prev => ({ ...prev, longitude: dmsToDd(next) }));
-                            }}
-                            placeholder="Min '"
-                            className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                          <input
-                            type="number"
-                            step="any"
-                            min="0"
-                            max="59.999"
-                            value={dmsLng.sec}
-                            onChange={e => {
-                              const next = { ...dmsLng, sec: e.target.value };
-                              setDmsLng(next);
-                              setFormData(prev => ({ ...prev, longitude: dmsToDd(next) }));
-                            }}
-                            placeholder='Sec "'
-                            className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                          <select
-                            value={dmsLng.dir}
-                            onChange={e => {
-                              const next = { ...dmsLng, dir: e.target.value };
-                              setDmsLng(next);
-                              setFormData(prev => ({ ...prev, longitude: dmsToDd(next) }));
-                            }}
-                            className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          >
-                            <option value="E">E</option>
-                            <option value="W">W</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      {/* Converted DD Preview */}
-                      {(formData.latitude !== '' || formData.longitude !== '') && (
-                        <div className="text-[11px] font-mono text-blue-700 bg-blue-50/70 px-2.5 py-1.5 rounded-lg border border-blue-200/80">
-                          <span className="font-sans font-semibold text-blue-800 mr-1.5">Converted DD (Stored):</span>
-                          {formatLatLngPair(formData.latitude, formData.longitude, 'DD', 6)}
-                        </div>
-                      )}
-                    </div>
-                  )}
                 </div>
 
                 {/* Hardware Installation Photo */}
@@ -1617,9 +1164,6 @@ export default function DevicesPage() {
                       </p>
                     </div>
                   </div>
-                </div>
-                    </div>
-                  )}
                 </div>
               </div>
 

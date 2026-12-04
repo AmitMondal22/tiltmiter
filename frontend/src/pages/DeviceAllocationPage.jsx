@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Network, CheckCircle2, AlertTriangle, Loader2, RefreshCw, Cpu, Server, Radio, Mountain, Gauge, ArrowRight
+  Network, CheckCircle2, AlertTriangle, Loader2, RefreshCw, Cpu, Server, Radio, Mountain, Gauge, ArrowRight, Pencil, Search
 } from 'lucide-react';
 import { getDevices, getProjects, getSites, updateDevice } from '../api/apiClient';
+import { getStoredCoordFormat, ddToDms, dmsToDd, formatLatLngPair } from '../utils/coordinateHelper';
 
 function getDeviceIconMeta(category, deviceModel) {
   if (category === 'Gateway' || String(deviceModel || '').toLowerCase().includes('gateway')) {
@@ -23,6 +24,7 @@ function getDeviceIconMeta(category, deviceModel) {
 
 export default function DeviceAllocationPage() {
   const navigate = useNavigate();
+  const formRef = useRef(null);
   const [devicesList, setDevicesList] = useState([]);
   const [projectsList, setProjectsList] = useState([]);
   const [sitesList, setSitesList] = useState([]);
@@ -30,9 +32,18 @@ export default function DeviceAllocationPage() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState({ type: '', text: '' });
 
+  const [tableSearch, setTableSearch] = useState('');
+  const [entriesLimit, setEntriesLimit] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
+
   const [selectedDeviceId, setSelectedDeviceId] = useState('');
   const [destProjectId, setDestProjectId] = useState('');
   const [destSiteId, setDestSiteId] = useState('');
+  const [destLatitude, setDestLatitude] = useState('');
+  const [destLongitude, setDestLongitude] = useState('');
+  const [coordInputType, setCoordInputType] = useState(() => getStoredCoordFormat());
+  const [dmsLat, setDmsLat] = useState({ deg: '', min: '', sec: '', dir: 'N' });
+  const [dmsLng, setDmsLng] = useState({ deg: '', min: '', sec: '', dir: 'E' });
 
   const loadData = async () => {
     setLoading(true);
@@ -58,6 +69,12 @@ export default function DeviceAllocationPage() {
         const initProj = activeDev.projectId ? String(activeDev.projectId) : (projs[0]?.id ? String(projs[0].id) : '');
         setDestProjectId(prev => prev || initProj);
         setDestSiteId(activeDev.siteId ? String(activeDev.siteId) : '');
+        const latVal = activeDev.latitude !== undefined && activeDev.latitude !== null ? String(activeDev.latitude) : '';
+        const lngVal = activeDev.longitude !== undefined && activeDev.longitude !== null ? String(activeDev.longitude) : '';
+        setDestLatitude(latVal);
+        setDestLongitude(lngVal);
+        setDmsLat(ddToDms(latVal, true));
+        setDmsLng(ddToDms(lngVal, false));
       }
     } finally {
       setLoading(false);
@@ -68,7 +85,7 @@ export default function DeviceAllocationPage() {
     loadData();
   }, []);
 
-  const handleDeviceChange = (devId) => {
+  const handleDeviceChange = (devId, scrollToForm = false) => {
     setSelectedDeviceId(devId);
     const dev = devicesList.find(d => d.id === devId);
     if (dev) {
@@ -76,6 +93,15 @@ export default function DeviceAllocationPage() {
       const projId = dev.projectId || site?.projectId || projectsList[0]?.id || '';
       setDestProjectId(projId ? String(projId) : '');
       setDestSiteId(dev.siteId ? String(dev.siteId) : '');
+      const latVal = dev.latitude !== undefined && dev.latitude !== null ? String(dev.latitude) : '';
+      const lngVal = dev.longitude !== undefined && dev.longitude !== null ? String(dev.longitude) : '';
+      setDestLatitude(latVal);
+      setDestLongitude(lngVal);
+      setDmsLat(ddToDms(latVal, true));
+      setDmsLng(ddToDms(lngVal, false));
+    }
+    if (scrollToForm && formRef.current) {
+      formRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
@@ -109,17 +135,35 @@ export default function DeviceAllocationPage() {
       return;
     }
 
+    const hasLat = String(destLatitude).trim() !== '';
+    const hasLng = String(destLongitude).trim() !== '';
+    const parsedLat = hasLat ? parseFloat(destLatitude) : null;
+    const parsedLng = hasLng ? parseFloat(destLongitude) : null;
+
+    if ((hasLat && (isNaN(parsedLat) || parsedLat < -90 || parsedLat > 90)) ||
+        (hasLng && (isNaN(parsedLng) || parsedLng < -180 || parsedLng > 180))) {
+      setMsg({ type: 'error', text: 'Enter valid WGS84 coordinates (Latitude -90..90, Longitude -180..180).' });
+      return;
+    }
+
     setSaving(true);
     try {
       const targetSite = sitesList.find(s => String(s.id || s.siteId) === String(destSiteId));
       const matchedProject = projectsList.find(p => String(p.id) === String(destProjectId || targetSite?.projectId || ''));
 
+      const currentDev = devicesList.find(d => d.id === selectedDeviceId);
+      const nextSiteId = destSiteId ? String(destSiteId).trim() : null;
+      const siteChanged = String(currentDev?.siteId || '') !== String(nextSiteId || '');
+
       const payload = {
-        siteId: destSiteId ? String(destSiteId).trim() : null,
+        siteId: nextSiteId,
         projectId: destSiteId
           ? (targetSite?.projectId ? Number(targetSite.projectId) : (destProjectId ? Number(destProjectId) : null))
           : (destProjectId ? Number(destProjectId) : null),
         ...(matchedProject?.organizationId ? { organizationId: Number(matchedProject.organizationId) } : {}),
+        ...(siteChanged ? { structureId: null } : {}),
+        latitude: parsedLat,
+        longitude: parsedLng,
       };
 
       const res = await updateDevice(selectedDeviceId, payload);
@@ -184,7 +228,7 @@ export default function DeviceAllocationPage() {
       </div>
 
       {/* Card 1: Allocate / Transfer Device */}
-      <form onSubmit={handleSaveAllocation} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 text-xs">
+      <form ref={formRef} onSubmit={handleSaveAllocation} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 text-xs">
         <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           Allocate / Transfer Device
         </div>
@@ -253,6 +297,213 @@ export default function DeviceAllocationPage() {
               ))}
             </select>
           </div>
+
+          {/* Geographic Coordinates (DD / DMS) */}
+          <div className="md:col-span-2 p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-800 font-bold text-xs">Geographic Coordinates (Optional)</span>
+              <div className="flex items-center bg-white border border-slate-200 rounded-xl p-0.5 text-[11px] font-bold shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setCoordInputType('DD')}
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                    coordInputType === 'DD'
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Decimal Degrees (DD)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDmsLat(ddToDms(destLatitude, true));
+                    setDmsLng(ddToDms(destLongitude, false));
+                    setCoordInputType('DMS');
+                  }}
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                    coordInputType === 'DMS'
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Degrees, Minutes, Seconds (DMS)
+                </button>
+              </div>
+            </div>
+
+            {coordInputType === 'DD' ? (
+              <div className="space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-700 font-semibold mb-1">Latitude (DD)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={destLatitude}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setDestLatitude(val);
+                        setDmsLat(ddToDms(val, true));
+                      }}
+                      placeholder="e.g. 26.7271"
+                      className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white font-mono text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 font-semibold mb-1">Longitude (DD)</label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={destLongitude}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setDestLongitude(val);
+                        setDmsLng(ddToDms(val, false));
+                      }}
+                      placeholder="e.g. 88.4315"
+                      className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white font-mono text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+                {(destLatitude !== '' || destLongitude !== '') && (
+                  <div className="text-[11px] font-mono text-slate-600 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200/80">
+                    <span className="font-sans font-semibold text-slate-500 mr-1.5">DMS Preview:</span>
+                    {formatLatLngPair(destLatitude, destLongitude, 'DMS')}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-700 font-semibold mb-1">Latitude (DMS)</label>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="90"
+                        value={dmsLat.deg}
+                        onChange={e => {
+                          const next = { ...dmsLat, deg: e.target.value };
+                          setDmsLat(next);
+                          setDestLatitude(String(dmsToDd(next) ?? ''));
+                        }}
+                        placeholder="Deg °"
+                        className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="59"
+                        value={dmsLat.min}
+                        onChange={e => {
+                          const next = { ...dmsLat, min: e.target.value };
+                          setDmsLat(next);
+                          setDestLatitude(String(dmsToDd(next) ?? ''));
+                        }}
+                        placeholder="Min '"
+                        className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        max="59.999"
+                        value={dmsLat.sec}
+                        onChange={e => {
+                          const next = { ...dmsLat, sec: e.target.value };
+                          setDmsLat(next);
+                          setDestLatitude(String(dmsToDd(next) ?? ''));
+                        }}
+                        placeholder='Sec "'
+                        className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
+                      <select
+                        value={dmsLat.dir}
+                        onChange={e => {
+                          const next = { ...dmsLat, dir: e.target.value };
+                          setDmsLat(next);
+                          setDestLatitude(String(dmsToDd(next) ?? ''));
+                        }}
+                        className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      >
+                        <option value="N">N</option>
+                        <option value="S">S</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 font-semibold mb-1">Longitude (DMS)</label>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="180"
+                        value={dmsLng.deg}
+                        onChange={e => {
+                          const next = { ...dmsLng, deg: e.target.value };
+                          setDmsLng(next);
+                          setDestLongitude(String(dmsToDd(next) ?? ''));
+                        }}
+                        placeholder="Deg °"
+                        className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="59"
+                        value={dmsLng.min}
+                        onChange={e => {
+                          const next = { ...dmsLng, min: e.target.value };
+                          setDmsLng(next);
+                          setDestLongitude(String(dmsToDd(next) ?? ''));
+                        }}
+                        placeholder="Min '"
+                        className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        max="59.999"
+                        value={dmsLng.sec}
+                        onChange={e => {
+                          const next = { ...dmsLng, sec: e.target.value };
+                          setDmsLng(next);
+                          setDestLongitude(String(dmsToDd(next) ?? ''));
+                        }}
+                        placeholder='Sec "'
+                        className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
+                      <select
+                        value={dmsLng.dir}
+                        onChange={e => {
+                          const next = { ...dmsLng, dir: e.target.value };
+                          setDmsLng(next);
+                          setDestLongitude(String(dmsToDd(next) ?? ''));
+                        }}
+                        className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      >
+                        <option value="E">E</option>
+                        <option value="W">W</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+                {(destLatitude !== '' || destLongitude !== '') && (
+                  <div className="text-[11px] font-mono text-blue-700 bg-blue-50/70 px-2.5 py-1.5 rounded-lg border border-blue-200/80">
+                    <span className="font-sans font-semibold text-blue-800 mr-1.5">Converted DD (Stored):</span>
+                    {formatLatLngPair(destLatitude, destLongitude, 'DD', 6)}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -271,80 +522,210 @@ export default function DeviceAllocationPage() {
       </form>
 
       {/* Card 2: Device Allocation Register */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-            Device Allocation Register
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate('/devices/configuration')}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
-          >
-            <span>Configure devices</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
+      {(() => {
+        const q = tableSearch.trim().toLowerCase();
+        const filteredDevices = devicesList.filter(d => {
+          if (!q) return true;
+          return (
+            String(d.id || '').toLowerCase().includes(q) ||
+            String(d.deviceModel || '').toLowerCase().includes(q) ||
+            String(getProjectName(d)).toLowerCase().includes(q) ||
+            String(getSiteName(d.siteId)).toLowerCase().includes(q)
+          );
+        });
 
-        <div className="overflow-x-auto border border-slate-200 rounded-xl">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                <th className="py-2.5 px-3">Device</th>
-                <th className="py-2.5 px-3">Model</th>
-                <th className="py-2.5 px-3">Project</th>
-                <th className="py-2.5 px-3">Site</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {devicesList.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="py-8 text-center text-slate-400">
-                    No devices registered yet.
-                  </td>
-                </tr>
-              ) : (
-                devicesList.map(d => {
-                  const { Icon, color, bg, border } = getDeviceIconMeta(d.category, d.deviceModel);
-                  return (
-                    <tr
-                      key={d.id}
-                      onClick={() => handleDeviceChange(d.id)}
-                      className={`hover:bg-blue-50/40 transition-colors cursor-pointer ${
-                        selectedDeviceId === d.id ? 'bg-blue-50/50' : ''
-                      }`}
-                    >
-                      <td className="py-2.5 px-3 font-semibold text-slate-800">
-                        <div className="inline-flex items-center gap-2">
-                          <span className={`w-6 h-6 rounded-md ${bg} border ${border} inline-flex items-center justify-center`}>
-                            <Icon className="w-3.5 h-3.5" style={{ color }} />
-                          </span>
-                          <span>{d.id}</span>
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-600">
-                        {d.deviceModel || 'InclinoX'}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-600">
-                        {getProjectName(d)}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                          d.siteId
-                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                            : 'bg-slate-100 text-slate-600 border border-slate-200'
-                        }`}>
-                          {getSiteName(d.siteId)}
-                        </span>
+        const totalEntries = filteredDevices.length;
+        const totalPages = Math.max(1, Math.ceil(totalEntries / entriesLimit));
+        const safePage = Math.min(currentPage, totalPages);
+        const startIdx = (safePage - 1) * entriesLimit;
+        const paginatedDevices = filteredDevices.slice(startIdx, startIdx + entriesLimit);
+
+        return (
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+                Device Allocation Register ({totalEntries})
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/devices/configuration')}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
+              >
+                <span>Configure devices</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Table Controls: Page Limit & Search */}
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2 text-slate-600">
+                <span>Show</span>
+                <select
+                  value={entriesLimit}
+                  onChange={e => {
+                    setEntriesLimit(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
+                  className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                >
+                  {[10, 25, 50, 100].map(n => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+                <span>entries</span>
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={tableSearch}
+                  onChange={e => {
+                    setTableSearch(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="Search device, model, project, site..."
+                  className="w-full h-8 pl-8 pr-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="py-2.5 px-3">Device</th>
+                    <th className="py-2.5 px-3">Model</th>
+                    <th className="py-2.5 px-3">Project</th>
+                    <th className="py-2.5 px-3">Site</th>
+                    <th className="py-2.5 px-3">Coordinates</th>
+                    <th className="py-2.5 px-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {paginatedDevices.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-slate-400">
+                        {devicesList.length === 0 ? 'No devices registered yet.' : 'No matching devices found.'}
                       </td>
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                  ) : (
+                    paginatedDevices.map(d => {
+                      const { Icon, color, bg, border } = getDeviceIconMeta(d.category, d.deviceModel);
+                      return (
+                        <tr
+                          key={d.id}
+                          onClick={() => handleDeviceChange(d.id, true)}
+                          className={`hover:bg-blue-50/40 transition-colors cursor-pointer ${
+                            selectedDeviceId === d.id ? 'bg-blue-50/50' : ''
+                          }`}
+                        >
+                          <td className="py-2.5 px-3 font-semibold text-slate-800">
+                            <div className="inline-flex items-center gap-2">
+                              <span className={`w-6 h-6 rounded-md ${bg} border ${border} inline-flex items-center justify-center`}>
+                                <Icon className="w-3.5 h-3.5" style={{ color }} />
+                              </span>
+                              <span>{d.id}</span>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600">
+                            {d.deviceModel || 'InclinoX'}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600">
+                            {getProjectName(d)}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                              d.siteId
+                                ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                : 'bg-slate-100 text-slate-600 border border-slate-200'
+                            }`}>
+                              {getSiteName(d.siteId)}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-600 text-[11px]">
+                            {d.latitude != null && d.longitude != null
+                              ? formatLatLngPair(d.latitude, d.longitude, getStoredCoordFormat(), 5)
+                              : <span className="font-sans text-slate-400">Not set</span>}
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                handleDeviceChange(d.id, true);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-300 text-slate-700 hover:text-blue-700 font-semibold text-[11px] transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>Edit</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination Footer */}
+            {totalEntries > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-600">
+                <div>
+                  Showing <span className="font-semibold text-slate-900">{startIdx + 1}</span> to{' '}
+                  <span className="font-semibold text-slate-900">{Math.min(startIdx + entriesLimit, totalEntries)}</span> of{' '}
+                  <span className="font-semibold text-slate-900">{totalEntries}</span> entries
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    disabled={safePage <= 1}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-semibold cursor-pointer transition-colors"
+                  >
+                    Prev
+                  </button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1)
+                    .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                    .reduce((acc, p, idx, arr) => {
+                      if (idx > 0 && p - arr[idx - 1] > 1) acc.push('...');
+                      acc.push(p);
+                      return acc;
+                    }, [])
+                    .map((item, idx) =>
+                      item === '...' ? (
+                        <span key={`ellipsis-${idx}`} className="px-1.5 text-slate-400">...</span>
+                      ) : (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => setCurrentPage(item)}
+                          className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors ${
+                            safePage === item
+                              ? 'bg-blue-600 text-white shadow-2xs'
+                              : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {item}
+                        </button>
+                      )
+                    )}
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    disabled={safePage >= totalPages}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-semibold cursor-pointer transition-colors"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

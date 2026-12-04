@@ -48,7 +48,7 @@ function getOrCreateMemChannels(deviceId) {
         id: idx + 1,
         dataloggerDeviceId: deviceId,
         channelCode: `CH ${idx + 1}`,
-        interfaceType: 'Vibrating wire',
+        interfaceType: null,
         instrumentId: null,
       }))
     );
@@ -76,6 +76,11 @@ async function ensureChecklist(instrumentId) {
 }
 
 export async function instrumentationRoutes(fastify) {
+  // Ensure interfaceType column allows NULL for unassigned channels
+  await DataloggerChannel.sequelize?.query?.(
+    'ALTER TABLE datalogger_channels ALTER COLUMN "interfaceType" DROP NOT NULL;'
+  ).catch(() => {});
+
   // 1. List all instruments (with calibration, installation, commissioningChecks)
   fastify.get('/api/instruments', { preHandler: [authenticateOptional(fastify), tenantScopeGuard()] }, async (req, reply) => {
     try {
@@ -154,6 +159,15 @@ export async function instrumentationRoutes(fastify) {
       const existing = await Instrument.findByPk(cleanId);
       if (existing) {
         return reply.status(409).send({ statusCode: 409, error: 'Conflict', message: `Instrument ${cleanId} already exists.` });
+      }
+
+      const cleanSerial = String(serialNumber || '').trim();
+      if (cleanSerial) {
+        const allInsts = await Instrument.findAll({ attributes: ['id', 'serialNumber'], raw: true });
+        const dupSerial = allInsts.find(i => i.id !== cleanId && String(i.serialNumber || '').trim().toLowerCase() === cleanSerial.toLowerCase());
+        if (dupSerial) {
+          return reply.status(409).send({ statusCode: 409, error: 'Conflict', message: `Serial number "${cleanSerial}" is already assigned to ${dupSerial.id}.` });
+        }
       }
 
       const targetOrgId = req.user?.role === 'ORG_ADMIN'
@@ -286,6 +300,87 @@ export async function instrumentationRoutes(fastify) {
     }
   });
 
+  // 3b. Update instrument identity / metadata (id is immutable; serialNumber uniqueness enforced)
+  fastify.put('/api/instruments/:id', { preHandler: [authenticateOptional(fastify), tenantScopeGuard()] }, async (req, reply) => {
+    const { id } = req.params;
+    const {
+      instrumentType,
+      type,
+      serialNumber,
+      manufacturer,
+      associatedDeviceId,
+      associatedDevice,
+    } = req.body || {};
+
+    try {
+      const instrument = await Instrument.findByPk(id);
+      if (!instrument) {
+        return reply.status(404).send({ statusCode: 404, error: 'Not Found', message: `Instrument ${id} not found.` });
+      }
+
+      const cleanSerial = serialNumber !== undefined ? String(serialNumber || '').trim() : instrument.serialNumber;
+      if (cleanSerial) {
+        const allInsts = await Instrument.findAll({ attributes: ['id', 'serialNumber'], raw: true });
+        const dupSerial = allInsts.find(
+          i => i.id !== id && String(i.serialNumber || '').trim().toLowerCase() === cleanSerial.toLowerCase()
+        );
+        if (dupSerial) {
+          return reply.status(409).send({
+            statusCode: 409,
+            error: 'Conflict',
+            message: `Serial number "${cleanSerial}" is already assigned to ${dupSerial.id}.`,
+          });
+        }
+      }
+
+      let nextDeviceId = instrument.associatedDeviceId;
+      if (associatedDeviceId !== undefined || associatedDevice !== undefined) {
+        const rawDev = String(associatedDeviceId ?? associatedDevice ?? '').trim();
+        nextDeviceId = rawDev && rawDev !== 'Unassigned' && rawDev !== 'Not assigned' ? rawDev : null;
+      }
+
+      const prevDeviceId = instrument.associatedDeviceId;
+      await instrument.update({
+        instrumentType: instrumentType || type || instrument.instrumentType,
+        serialNumber: cleanSerial,
+        manufacturer: manufacturer !== undefined ? String(manufacturer || '').trim() : instrument.manufacturer,
+        associatedDeviceId: nextDeviceId,
+      });
+
+      // Clear stale channel mappings on the old datalogger if associatedDeviceId changed
+      if (prevDeviceId && prevDeviceId !== nextDeviceId) {
+        await DataloggerChannel.update(
+          { instrumentId: null, interfaceType: null },
+          { where: { dataloggerDeviceId: prevDeviceId, instrumentId: id } }
+        ).catch(() => {});
+      }
+
+      return reply.send({ statusCode: 200, message: `Instrument ${id} updated.`, instrument });
+    } catch (err) {
+      if (isDbConnectionError(err)) {
+        const mem = memInstruments.get(id);
+        if (!mem) return reply.status(404).send({ statusCode: 404, error: 'Not Found', message: `Instrument ${id} not found.` });
+        const cleanSerial = serialNumber !== undefined ? String(serialNumber || '').trim() : mem.serialNumber;
+        if (cleanSerial) {
+          for (const other of memInstruments.values()) {
+            if (other.id !== id && String(other.serialNumber || '').trim().toLowerCase() === cleanSerial.toLowerCase()) {
+              return reply.status(409).send({ statusCode: 409, error: 'Conflict', message: `Serial number "${cleanSerial}" is already assigned to ${other.id}.` });
+            }
+          }
+        }
+        mem.instrumentType = instrumentType || type || mem.instrumentType;
+        mem.serialNumber = cleanSerial;
+        if (manufacturer !== undefined) mem.manufacturer = String(manufacturer || '').trim();
+        if (associatedDeviceId !== undefined || associatedDevice !== undefined) {
+          const rawDev = String(associatedDeviceId ?? associatedDevice ?? '').trim();
+          mem.associatedDeviceId = rawDev && rawDev !== 'Unassigned' && rawDev !== 'Not assigned' ? rawDev : null;
+        }
+        return reply.send({ statusCode: 200, source: 'InMemoryFallback', message: `Instrument ${id} updated.`, instrument: mem });
+      }
+      return reply.status(400).send({ statusCode: 400, error: 'Bad Request', message: getErrMsg(err) });
+    }
+  });
+
   // 4. Delete instrument
   fastify.delete('/api/instruments/:id', { preHandler: [authenticateOptional(fastify), tenantScopeGuard()] }, async (req, reply) => {
     const { id } = req.params;
@@ -319,7 +414,7 @@ export async function instrumentationRoutes(fastify) {
         const defaultRows = Array.from({ length: 8 }, (_, idx) => ({
           dataloggerDeviceId: deviceId,
           channelCode: `CH ${idx + 1}`,
-          interfaceType: 'Vibrating wire',
+          interfaceType: null,
           instrumentId: null,
         }));
         channels = await DataloggerChannel.bulkCreate(defaultRows, { ignoreDuplicates: true });
@@ -343,30 +438,54 @@ export async function instrumentationRoutes(fastify) {
     }
 
     try {
+      const previousChannels = await DataloggerChannel.findAll({
+        where: { dataloggerDeviceId: deviceId },
+      });
+      const previouslyAssignedIds = new Set(
+        previousChannels.map(c => c.instrumentId).filter(Boolean)
+      );
+      const newlyAssignedIds = new Set();
+
       for (const ch of channels) {
         const channelCode = ch.channelCode || ch.channel;
         if (!channelCode) continue;
         const instId = ch.instrumentId && ch.instrumentId !== 'Unassigned' ? String(ch.instrumentId).trim() : null;
+        const resolvedInterface = instId ? (ch.interfaceType || 'Vibrating wire') : null;
+        if (instId) newlyAssignedIds.add(instId);
 
         const [row, created] = await DataloggerChannel.findOrCreate({
           where: { dataloggerDeviceId: deviceId, channelCode },
           defaults: {
             dataloggerDeviceId: deviceId,
             channelCode,
-            interfaceType: ch.interfaceType || 'Vibrating wire',
+            interfaceType: resolvedInterface,
             instrumentId: instId,
           },
         });
         if (!created) {
           await row.update({
             instrumentId: instId,
-            ...(ch.interfaceType ? { interfaceType: ch.interfaceType } : {}),
+            interfaceType: resolvedInterface,
           });
         }
 
         if (instId) {
           await Instrument.update({ associatedDeviceId: deviceId }, { where: { id: instId } }).catch(() => {});
           await Instrument.update({ status: 'MAPPED' }, { where: { id: instId, status: 'REGISTERED' } }).catch(() => {});
+        }
+      }
+
+      // Clear associatedDeviceId for any instrument unassigned from this datalogger
+      for (const oldId of previouslyAssignedIds) {
+        if (!newlyAssignedIds.has(oldId)) {
+          await Instrument.update(
+            { associatedDeviceId: null },
+            { where: { id: oldId, associatedDeviceId: deviceId } }
+          ).catch(() => {});
+          await Instrument.update(
+            { status: 'REGISTERED' },
+            { where: { id: oldId, associatedDeviceId: null, status: 'MAPPED' } }
+          ).catch(() => {});
         }
       }
 
@@ -383,6 +502,7 @@ export async function instrumentationRoutes(fastify) {
           const target = existing.find(c => c.channelCode === code);
           if (target) {
             target.instrumentId = ch.instrumentId && ch.instrumentId !== 'Unassigned' ? String(ch.instrumentId).trim() : null;
+            target.interfaceType = target.instrumentId ? (ch.interfaceType || 'Vibrating wire') : null;
           }
         }
         return reply.send({ statusCode: 200, source: 'InMemoryFallback', message: 'Channel mappings saved (in-memory).', channels: existing });

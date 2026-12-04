@@ -18,8 +18,8 @@ export const DataloggerChannel = sequelize.define('DataloggerChannel', {
   },
   interfaceType: {
     type: DataTypes.STRING(64),
-    allowNull: false,
-    defaultValue: 'Vibrating wire',
+    allowNull: true,
+    defaultValue: null,
   },
   instrumentId: {
     type: DataTypes.STRING(64),

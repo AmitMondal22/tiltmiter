@@ -34,7 +34,6 @@ const CalibrationUnitsPage = lazy(() => import('./pages/instrumentation/Calibrat
 const InstallationLocationPage = lazy(() => import('./pages/instrumentation/InstallationLocationPage'));
 const TestingCommissioningPage = lazy(() => import('./pages/instrumentation/TestingCommissioningPage'));
 const KmlMappingPage = lazy(() => import('./pages/KmlMappingPage'));
-const DigitalTwinPage = lazy(() => import('./pages/DigitalTwinPage'));
 
 // Sleek skeleton fallback component for lazy-loaded route transitions
 function PageLoader() {
@@ -138,7 +137,6 @@ function MainLayout() {
               <Route path="/instrumentation/installation" element={<InstallationLocationPage />} />
               <Route path="/instrumentation/commissioning" element={<TestingCommissioningPage />} />
               <Route path="/kml-mapping" element={<KmlMappingPage />} />
-              <Route path="/digital-twin" element={<DigitalTwinPage />} />
               <Route path="/zero-readings" element={<Navigate to="/devices" replace />} />
               <Route path="/zero" element={<Navigate to="/devices" replace />} />
               <Route path="/zero-calibration" element={<Navigate to="/devices" replace />} />

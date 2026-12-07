@@ -91,15 +91,21 @@ export function InstrumentationFooterNav({
   const navigate = useNavigate();
 
   return (
-    <div className="space-y-2 pt-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {savedMessage ? (
-          <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-lg">
-            {savedMessage}
-          </span>
-        ) : <span />}
+    <div className="pt-1 pb-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {savedMessage ? (
+            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-lg">
+              {savedMessage}
+            </span>
+          ) : (
+            <p className="text-[11px] text-slate-400">
+              Instrumentation records, channel mappings, calibration profiles, installations, and commissioning checklists are persisted to PostgreSQL.
+            </p>
+          )}
+        </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 ml-auto">
           {prevPath && (
             <button
               type="button"
@@ -117,14 +123,14 @@ export function InstrumentationFooterNav({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer shadow-2xs"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Save preview</span>
+              <span>Save</span>
             </button>
           )}
           {nextPath && (
             <button
               type="button"
               onClick={() => navigate(nextPath)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold cursor-pointer shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer shadow-xs"
             >
               <span>{nextLabel}</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -132,11 +138,6 @@ export function InstrumentationFooterNav({
           )}
         </div>
       </div>
-
-      <p className="text-[10px] text-slate-400 leading-relaxed">
-        Local UI prototype · Registry saved in browser when supported; threshold rules, channel mappings, calibration, and commissioning records are stored locally for preview. Backend implementation blueprint is documented in{' '}
-        <code>docs/INSTRUMENTATION_BACKEND_GUIDE.md</code>.
-      </p>
     </div>
   );
 }

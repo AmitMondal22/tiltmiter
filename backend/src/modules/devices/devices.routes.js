@@ -441,7 +441,8 @@ export async function devicesRoutes(fastify) {
         serialNumber, status, battery, signalStrength, lifecycleStatus,
         imei, simNumber, structureType, floorPierTower, installationPoint,
         elevation, latitude, longitude, baselineTilt, baselineRoll, baselinePitch,
-        sleep_count, wake_count, calibrate
+        sleep_count, wake_count, calibrate,
+        category, deviceModel, protocol, communicationType, networkIdentity, monitoringSettings
       } = req.body;
 
       const parsedSleep = sleep_count !== undefined ? parseInt(sleep_count) : 15;
@@ -497,6 +498,11 @@ export async function devicesRoutes(fastify) {
         sleep_count: parsedSleep,
         wake_count: wake_count !== undefined ? parseInt(wake_count) : 30,
         calibrate: calibrate !== undefined ? Boolean(calibrate) : false,
+        category: category || 'Standalone device',
+        deviceModel: deviceModel || 'InclinoX',
+        communicationType: protocol || communicationType || 'LoRaWAN',
+        networkIdentity: networkIdentity !== undefined ? String(networkIdentity).trim() : null,
+        monitoringSettings: monitoringSettings && typeof monitoringSettings === 'object' ? monitoringSettings : null,
         imageUrl: req.body.imageUrl && typeof req.body.imageUrl === 'string' && req.body.imageUrl.startsWith('data:image/')
           ? saveDeviceImageToDisk(id || `TILTIND${Date.now().toString().slice(-4)}`, req.body.imageUrl)
           : (req.body.imageUrl && req.body.imageUrl !== 'null' && req.body.imageUrl !== 'undefined' ? req.body.imageUrl : null),
@@ -545,6 +551,22 @@ export async function devicesRoutes(fastify) {
 
       const updateData = { ...req.body };
       delete updateData.id; // Do not update primary key id
+
+      if (updateData.protocol !== undefined) {
+        updateData.communicationType = updateData.protocol;
+        delete updateData.protocol;
+      }
+
+      if (updateData.networkIdentity !== undefined) {
+        updateData.networkIdentity = updateData.networkIdentity !== null ? String(updateData.networkIdentity).trim() : null;
+      }
+
+      if (updateData.monitoringSettings !== undefined && updateData.monitoringSettings && typeof updateData.monitoringSettings === 'object') {
+        const existingSettings = (device.monitoringSettings && typeof device.monitoringSettings === 'object')
+          ? device.monitoringSettings
+          : {};
+        updateData.monitoringSettings = { ...existingSettings, ...updateData.monitoringSettings };
+      }
 
       if (req.user?.role === 'ORG_ADMIN') {
         updateData.organizationId = req.user.organizationId;

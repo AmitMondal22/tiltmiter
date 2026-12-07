@@ -727,6 +727,81 @@ export async function deleteDigitalTwin(id) {
   });
 }
 
+// ─── Instrumentation Module API ───────────────────────────────────────────────
+export async function getInstruments(siteId = null) {
+  const qs = siteId ? `?siteId=${encodeURIComponent(siteId)}` : '';
+  return await request(`/instruments${qs}`);
+}
+
+export async function createInstrument(data) {
+  return await request('/instruments', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateInstrument(id, data) {
+  return await request(`/instruments/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateInstrumentThresholds(id, thresholds) {
+  return await request(`/instruments/${encodeURIComponent(id)}/thresholds`, {
+    method: 'PUT',
+    body: JSON.stringify(thresholds),
+  });
+}
+
+export async function deleteInstrument(id) {
+  return await request(`/instruments/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getDataloggerChannels(deviceId) {
+  return await request(`/dataloggers/${encodeURIComponent(deviceId)}/channels`);
+}
+
+export async function updateDataloggerChannels(deviceId, channels) {
+  return await request(`/dataloggers/${encodeURIComponent(deviceId)}/channels`, {
+    method: 'PUT',
+    body: JSON.stringify({ channels }),
+  });
+}
+
+export async function updateInstrumentCalibration(id, data) {
+  return await request(`/instruments/${encodeURIComponent(id)}/calibration`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateInstrumentInstallation(id, data) {
+  return await request(`/instruments/${encodeURIComponent(id)}/installation`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateEquipmentLocation(deviceId, latitude, longitude) {
+  return await request(`/equipment/${encodeURIComponent(deviceId)}/location`, {
+    method: 'PUT',
+    body: JSON.stringify({ latitude, longitude }),
+  });
+}
+
+export async function getInstrumentCommissioning(id) {
+  return await request(`/instruments/${encodeURIComponent(id)}/commissioning`);
+}
+
+export async function saveInstrumentCommissioning(id, checks) {
+  return await request(`/instruments/${encodeURIComponent(id)}/commissioning`, {
+    method: 'POST',
+    body: JSON.stringify({ checks }),
+  });
+}
 
 
 

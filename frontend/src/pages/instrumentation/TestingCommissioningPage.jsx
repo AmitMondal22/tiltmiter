@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useInstrumentation } from '../../context/InstrumentationContext';
 import {
+  InstrumentIcon,
   InstrumentationHeader,
   InstrumentationFooterNav,
 } from '../../components/InstrumentationShared';
@@ -8,21 +9,38 @@ import {
 export default function TestingCommissioningPage() {
   const {
     projectContext,
-    commissioningChecklist,
+    instruments,
+    selectedInstrument: selectedId,
+    setSelectedInstrument: setSelectedId,
+    refreshInstrumentation,
+    getChecklistForInstrument,
     toggleCommissioningCheck,
+    saveCommissioning,
   } = useInstrumentation();
+
+  useEffect(() => {
+    refreshInstrumentation();
+  }, [refreshInstrumentation]);
 
   const [savedMsg, setSavedMsg] = useState('');
 
-  const confirmedCount = commissioningChecklist.filter(c => c.confirmed).length;
+  const activeInst = instruments.find(i => i.id === selectedId) || instruments[0];
+  const checklist = getChecklistForInstrument(selectedId);
+  const confirmedCount = checklist.filter(c => c.confirmed).length;
 
-  const handleSavePreview = () => {
-    setSavedMsg(`Commissioning preview saved (${confirmedCount}/${commissioningChecklist.length} verified).`);
-    setTimeout(() => setSavedMsg(''), 3000);
+  const handleSavePreview = async () => {
+    if (!selectedId) return;
+    try {
+      const res = await saveCommissioning(selectedId);
+      setSavedMsg(res?.message || `Commissioning saved (${confirmedCount}/${checklist.length} verified).`);
+    } catch (err) {
+      setSavedMsg(err.message || 'Error saving commissioning checklist.');
+    }
+    setTimeout(() => setSavedMsg(''), 3500);
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5 font-sans">
+    <div className="max-w-7xl mx-auto space-y-4 font-sans">
       <InstrumentationHeader
         breadcrumb="Instrumentation / Testing & Commissioning"
         title="Testing & Commissioning"
@@ -30,14 +48,41 @@ export default function TestingCommissioningPage() {
         projectContext={projectContext}
       />
 
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-            COMMISSIONING CHECKLIST
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+              COMMISSIONING CHECKLIST
+            </div>
+            {activeInst && (
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                <InstrumentIcon type={activeInst.type} size="sm" />
+                <span>{activeInst.id}</span>
+              </div>
+            )}
           </div>
-          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-            {confirmedCount} / {commissioningChecklist.length} confirmed
-          </span>
+
+          <div className="flex items-center gap-3">
+            <select
+              value={selectedId}
+              onChange={e => setSelectedId(e.target.value)}
+              className="h-8 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+            >
+              {instruments.length === 0 ? (
+                <option value="">No instruments registered</option>
+              ) : (
+                instruments.map(i => (
+                  <option key={i.id} value={i.id}>
+                    {i.id} ({i.type})
+                  </option>
+                ))
+              )}
+            </select>
+
+            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
+              {confirmedCount} / {checklist.length} confirmed
+            </span>
+          </div>
         </div>
 
         <div className="overflow-x-auto border border-slate-200 rounded-lg">
@@ -50,7 +95,7 @@ export default function TestingCommissioningPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {commissioningChecklist.map(item => (
+              {checklist.map(item => (
                 <tr key={item.id} className="hover:bg-slate-50/70">
                   <td className="py-3.5 px-3 font-medium text-slate-800">
                     {item.test}
@@ -62,9 +107,10 @@ export default function TestingCommissioningPage() {
                     <input
                       type="checkbox"
                       checked={Boolean(item.confirmed)}
-                      onChange={() => toggleCommissioningCheck(item.id)}
+                      disabled={!selectedId}
+                      onChange={() => toggleCommissioningCheck(selectedId, item.id)}
                       aria-label={`Confirm ${item.test}`}
-                      className="w-4 h-4 accent-emerald-700 rounded cursor-pointer"
+                      className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
                     />
                   </td>
                 </tr>
@@ -74,13 +120,13 @@ export default function TestingCommissioningPage() {
         </div>
 
         <p className="text-[11px] text-slate-500">
-          All results are illustrative. Actual commissioning requires real readings and engineer approval.
+          Confirming all 5 checks promotes the instrument status to <strong>COMMISSIONED</strong> in PostgreSQL.
         </p>
       </div>
 
       <InstrumentationFooterNav
         prevPath="/instrumentation/installation"
-        nextPath="/devices"
+        nextPath="/devices/registration"
         nextLabel="Finish"
         onSavePreview={handleSavePreview}
         savedMessage={savedMsg}

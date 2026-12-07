@@ -96,9 +96,21 @@ export const Device = sequelize.define('Device', {
     type: DataTypes.STRING,
     defaultValue: 'HW-v3.0',
   },
+  category: {
+    type: DataTypes.STRING, // Datalogger, Standalone device, Gateway
+    defaultValue: 'Standalone device',
+  },
+  deviceModel: {
+    type: DataTypes.STRING, // GNX-GEO1, GNX-GEO4, GNX-GEO8, GNX-GEO16, ARGOS, ARGOS Lite, InclinoX, Third-party gateway, Third-party device
+    defaultValue: 'InclinoX',
+  },
   communicationType: {
-    type: DataTypes.STRING, // 4G/LTE, NB-IoT, LoRaWAN, RS485, MQTT
-    defaultValue: '4G/LTE',
+    type: DataTypes.STRING, // LoRaWAN, 4G / MQTT, 4G / HTTP, Ethernet, Wi-Fi, 4G/LTE, NB-IoT, RS485
+    defaultValue: 'LoRaWAN',
+  },
+  networkIdentity: {
+    type: DataTypes.STRING, // DevEUI / Unique network ID
+    allowNull: true,
   },
   installationPoint: {
     type: DataTypes.STRING,

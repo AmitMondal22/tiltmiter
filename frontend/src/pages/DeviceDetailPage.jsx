@@ -632,6 +632,13 @@ export default function DeviceDetailPage() {
     air_wind_off: 0.25,
     air_wind_seconds: 12,
     normal_seconds: 10,
+    samplingIntervalSeconds: 300,
+    transmissionIntervalSeconds: 900,
+    payloadDecoder: 'GNX GEO8 v1',
+    networkRegion: 'IN865',
+    activationMode: 'OTAA',
+    powerSource: 'Solar + battery',
+    channelProfile: '8 × VW inputs',
   });
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState({ type: '', text: '' });
@@ -672,6 +679,13 @@ export default function DeviceDetailPage() {
             air_wind_off: s.air_wind_off ?? 0.25,
             air_wind_seconds: s.air_wind_seconds ?? 12,
             normal_seconds: s.normal_seconds ?? 10,
+            samplingIntervalSeconds: s.samplingIntervalSeconds ?? 300,
+            transmissionIntervalSeconds: s.transmissionIntervalSeconds ?? 900,
+            payloadDecoder: s.payloadDecoder || 'GNX GEO8 v1',
+            networkRegion: s.networkRegion || 'IN865',
+            activationMode: s.activationMode || 'OTAA',
+            powerSource: s.powerSource || 'Solar + battery',
+            channelProfile: s.channelProfile || '8 × VW inputs',
           });
         } else {
           setDevice({ id: deviceId, name: `Tiltmeter ${deviceId}`, status: 'ONLINE' });
@@ -948,6 +962,13 @@ export default function DeviceDetailPage() {
         air_wind_off: s.air_wind_off ?? 0.25,
         air_wind_seconds: s.air_wind_seconds ?? 12,
         normal_seconds: s.normal_seconds ?? 10,
+        samplingIntervalSeconds: s.samplingIntervalSeconds ?? 300,
+        transmissionIntervalSeconds: s.transmissionIntervalSeconds ?? 900,
+        payloadDecoder: s.payloadDecoder || 'GNX GEO8 v1',
+        networkRegion: s.networkRegion || 'IN865',
+        activationMode: s.activationMode || 'OTAA',
+        powerSource: s.powerSource || 'Solar + battery',
+        channelProfile: s.channelProfile || '8 × VW inputs',
       });
     }
     setConfigModalOpen(true);
@@ -1003,6 +1024,13 @@ export default function DeviceDetailPage() {
       air_wind_off: parseFloat(configForm.air_wind_off) || 0.25,
       air_wind_seconds: parseInt(configForm.air_wind_seconds, 10) || 12,
       normal_seconds: parseInt(configForm.normal_seconds, 10) || 10,
+      samplingIntervalSeconds: parseInt(configForm.samplingIntervalSeconds, 10) || 300,
+      transmissionIntervalSeconds: parseInt(configForm.transmissionIntervalSeconds, 10) || 900,
+      payloadDecoder: configForm.payloadDecoder || 'GNX GEO8 v1',
+      networkRegion: configForm.networkRegion || 'IN865',
+      activationMode: configForm.activationMode || 'OTAA',
+      powerSource: configForm.powerSource || 'Solar + battery',
+      channelProfile: configForm.channelProfile || '8 × VW inputs',
     };
 
     const payload = {
@@ -1928,6 +1956,92 @@ export default function DeviceDetailPage() {
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     />
                     <span className="block text-[11px] text-slate-400 mt-1">LSM6DSO: 400Hz</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 1B: Acquisition & Communication Profile */}
+              <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs space-y-3">
+                <h4 className="text-sm font-bold text-slate-800">Acquisition &amp; Communication Profile</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Sampling Interval (sec)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={configForm.samplingIntervalSeconds}
+                      onChange={e => setConfigForm({ ...configForm, samplingIntervalSeconds: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Transmission Interval (sec)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={configForm.transmissionIntervalSeconds}
+                      onChange={e => setConfigForm({ ...configForm, transmissionIntervalSeconds: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Payload Decoder</label>
+                    <select
+                      value={configForm.payloadDecoder}
+                      onChange={e => setConfigForm({ ...configForm, payloadDecoder: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    >
+                      <option value="GNX GEO8 v1">GNX GEO8 v1</option>
+                      <option value="Custom decoder">Custom decoder</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Network Region</label>
+                    <select
+                      value={configForm.networkRegion}
+                      onChange={e => setConfigForm({ ...configForm, networkRegion: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    >
+                      <option value="IN865">IN865</option>
+                      <option value="EU868">EU868</option>
+                      <option value="US915">US915</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Activation</label>
+                    <select
+                      value={configForm.activationMode}
+                      onChange={e => setConfigForm({ ...configForm, activationMode: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    >
+                      <option value="OTAA">OTAA</option>
+                      <option value="ABP">ABP</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Power Source</label>
+                    <select
+                      value={configForm.powerSource}
+                      onChange={e => setConfigForm({ ...configForm, powerSource: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    >
+                      <option value="Solar + battery">Solar + battery</option>
+                      <option value="Battery">Battery</option>
+                      <option value="External DC">External DC</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Channel Profile</label>
+                    <select
+                      value={configForm.channelProfile}
+                      onChange={e => setConfigForm({ ...configForm, channelProfile: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    >
+                      <option value="8 × VW inputs">8 × VW inputs</option>
+                      <option value="Model-defined">Model-defined</option>
+                    </select>
                   </div>
                 </div>
               </div>

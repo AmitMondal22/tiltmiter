@@ -21,18 +21,13 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/api': {
-        target: 'https://tiltmeter-api.iotblitz.in',
+        target: 'http://0.0.0.0:5001',
         changeOrigin: true,
-        secure: true,
         ws: true,
-        headers: {
-          Origin: 'https://inclinox.iotblitz.in',
-        },
       },
       '/uploads': {
-        target: 'https://tiltmeter-api.iotblitz.in',
+        target: 'http://0.0.0.0:5001',
         changeOrigin: true,
-        secure: true,
       },
     },
   },

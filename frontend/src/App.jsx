@@ -19,6 +19,8 @@ const SiteDetailPage = lazy(() => import('./pages/SiteDetailPage'));
 const StructuresPage = lazy(() => import('./pages/StructuresPage'));
 const StructureDetailPage = lazy(() => import('./pages/StructureDetailPage'));
 const DevicesPage = lazy(() => import('./pages/DevicesPage'));
+const DeviceAllocationPage = lazy(() => import('./pages/DeviceAllocationPage'));
+const DeviceConfigurationPage = lazy(() => import('./pages/DeviceConfigurationPage'));
 const DeviceDetailPage = lazy(() => import('./pages/DeviceDetailPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const TrendsPage = lazy(() => import('./pages/TrendsPage'));
@@ -78,7 +80,7 @@ function MainLayout() {
   }, [user]);
 
   return (
-    <div className="min-h-screen flex bg-[#f8fafc] text-slate-900 font-sans">
+    <div className="h-screen overflow-hidden flex bg-[#f8fafc] text-slate-900 font-sans">
       {/* Sidebar Navigation */}
       <Sidebar
         mobileOpen={mobileSidebarOpen}
@@ -122,6 +124,9 @@ function MainLayout() {
               <Route path="/assets" element={<StructuresPage isDark={false} />} />
               <Route path="/assets/:structureId" element={<StructureDetailPage />} />
               <Route path="/devices" element={<DevicesPage isDark={false} />} />
+              <Route path="/devices/registration" element={<DevicesPage isDark={false} />} />
+              <Route path="/devices/allocation" element={<DeviceAllocationPage />} />
+              <Route path="/devices/configuration" element={<DeviceConfigurationPage />} />
               <Route path="/devices/:deviceId" element={<DeviceDetailPage />} />
               <Route path="/users" element={<UsersPage isDark={false} />} />
               <Route path="/trends" element={<TrendsPage isDark={false} />} />

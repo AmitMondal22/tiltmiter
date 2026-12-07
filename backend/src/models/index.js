@@ -15,6 +15,11 @@ import { NotificationGroup } from './NotificationGroup.js';
 import { Incident } from './Incident.js';
 import { MaintenanceRecord } from './MaintenanceRecord.js';
 import { DigitalTwin } from './DigitalTwin.js';
+import { Instrument } from './Instrument.js';
+import { DataloggerChannel } from './DataloggerChannel.js';
+import { InstrumentCalibration } from './InstrumentCalibration.js';
+import { InstrumentInstallation } from './InstrumentInstallation.js';
+import { CommissioningChecklist } from './CommissioningChecklist.js';
 
 // Multi-Tenant Partner & Reseller Hierarchy
 Partner.hasMany(Organization, { foreignKey: 'partnerId' });
@@ -118,6 +123,25 @@ DigitalTwin.belongsTo(Project, { foreignKey: 'projectId', constraints: false });
 Site.hasMany(DigitalTwin, { foreignKey: 'siteId', constraints: false });
 DigitalTwin.belongsTo(Site, { foreignKey: 'siteId', constraints: false });
 
+// Instrumentation Associations
+Device.hasMany(Instrument, { foreignKey: 'associatedDeviceId', constraints: false });
+Instrument.belongsTo(Device, { foreignKey: 'associatedDeviceId', constraints: false });
+
+Device.hasMany(DataloggerChannel, { foreignKey: 'dataloggerDeviceId', constraints: false });
+DataloggerChannel.belongsTo(Device, { foreignKey: 'dataloggerDeviceId', constraints: false });
+
+Instrument.hasOne(DataloggerChannel, { foreignKey: 'instrumentId', constraints: false });
+DataloggerChannel.belongsTo(Instrument, { foreignKey: 'instrumentId', constraints: false });
+
+Instrument.hasOne(InstrumentCalibration, { as: 'calibration', foreignKey: 'instrumentId', onDelete: 'CASCADE' });
+InstrumentCalibration.belongsTo(Instrument, { foreignKey: 'instrumentId' });
+
+Instrument.hasOne(InstrumentInstallation, { as: 'installation', foreignKey: 'instrumentId', onDelete: 'CASCADE' });
+InstrumentInstallation.belongsTo(Instrument, { foreignKey: 'instrumentId' });
+
+Instrument.hasMany(CommissioningChecklist, { as: 'commissioningChecks', foreignKey: 'instrumentId', onDelete: 'CASCADE' });
+CommissioningChecklist.belongsTo(Instrument, { foreignKey: 'instrumentId' });
+
 export {
   Partner,
   Plan,
@@ -136,4 +160,9 @@ export {
   Incident,
   MaintenanceRecord,
   DigitalTwin,
+  Instrument,
+  DataloggerChannel,
+  InstrumentCalibration,
+  InstrumentInstallation,
+  CommissioningChecklist,
 };

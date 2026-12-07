@@ -98,6 +98,9 @@ export async function seedDatabase() {
       'ALTER TABLE devices ADD COLUMN IF NOT EXISTS "rockfallDeltaPeak" FLOAT;',
       'ALTER TABLE devices ADD COLUMN IF NOT EXISTS "vibrationPeak" FLOAT;',
       'ALTER TABLE devices ADD COLUMN IF NOT EXISTS "monitoringSettings" JSONB;',
+      'ALTER TABLE devices ADD COLUMN IF NOT EXISTS "category" VARCHAR(255) DEFAULT \'Standalone device\';',
+      'ALTER TABLE devices ADD COLUMN IF NOT EXISTS "deviceModel" VARCHAR(255) DEFAULT \'InclinoX\';',
+      'ALTER TABLE devices ADD COLUMN IF NOT EXISTS "networkIdentity" VARCHAR(255);',
 
       // Polygon boundary columns for structures
       'ALTER TABLE structures ADD COLUMN IF NOT EXISTS "polygon" JSONB DEFAULT \'[]\'::jsonb;',

@@ -5,18 +5,38 @@ import {
   InstrumentationHeader,
   InstrumentationFooterNav,
 } from '../../components/InstrumentationShared';
+import MapPicker from '../../components/MapPicker';
+
+function haversineMeters(lat1, lon1, lat2, lon2) {
+  const [a1, o1, a2, o2] = [lat1, lon1, lat2, lon2].map(Number);
+  if (![a1, o1, a2, o2].every(Number.isFinite)) return null;
+  const R = 6371000;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(a2 - a1);
+  const dLon = toRad(o2 - o1);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a1)) * Math.cos(toRad(a2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s)));
+}
 
 export default function InstallationLocationPage() {
   const {
     projectContext,
+    devices,
+    dataloggers,
     instruments,
     installations,
-    equipmentLocations,
+    selectedInstrument: selectedId,
+    setSelectedInstrument: setSelectedId,
+    refreshInstrumentation,
     updateInstallation,
-    saveEquipmentLocation,
   } = useInstrumentation();
 
-  const [selectedId, setSelectedId] = useState(instruments[0]?.id || 'PZ-001');
+  useEffect(() => {
+    refreshInstrumentation();
+  }, [refreshInstrumentation]);
+
   const [form, setForm] = useState({
     siteZone: 'Section A',
     chainage: 'KM 12+450',
@@ -27,11 +47,6 @@ export default function InstallationLocationPage() {
     installationDate: '2026-11-28',
   });
 
-  const [equipForm, setEquipForm] = useState({
-    id: equipmentLocations[0]?.id || 'GNX-001',
-    latitude: '',
-    longitude: '',
-  });
   const [savedMsg, setSavedMsg] = useState('');
 
   useEffect(() => {
@@ -50,27 +65,39 @@ export default function InstallationLocationPage() {
   }, [selectedId, installations]);
 
   const activeInst = instruments.find(i => i.id === selectedId) || instruments[0];
+  const associatedLogger =
+    (activeInst?.associatedDevice && activeInst.associatedDevice !== 'Unassigned'
+      ? devices.find(d => d.id === activeInst.associatedDevice)
+      : null) || null;
+  const loggerMarkers = (associatedLogger ? [associatedLogger] : dataloggers).filter(
+    d => d?.latitude != null && d?.longitude != null
+  );
+  const mapLat = form.latitude || associatedLogger?.latitude || 27.0680;
+  const mapLng = form.longitude || associatedLogger?.longitude || 88.2650;
+  const distanceM =
+    associatedLogger?.latitude != null &&
+    associatedLogger?.longitude != null &&
+    form.latitude &&
+    form.longitude
+      ? haversineMeters(associatedLogger.latitude, associatedLogger.longitude, form.latitude, form.longitude)
+      : null;
 
-  const handleSaveEquipment = (e) => {
-    e.preventDefault();
-    if (!equipForm.id || !equipForm.latitude || !equipForm.longitude) return;
-    saveEquipmentLocation(equipForm.id, equipForm.latitude, equipForm.longitude);
-    setSavedMsg(`Saved coordinates for ${equipForm.id}.`);
-    setEquipForm(p => ({ ...p, latitude: '', longitude: '' }));
+  const handleSavePreview = async () => {
+    if (!selectedId) return;
+    try {
+      await updateInstallation(selectedId, form);
+      setSavedMsg(`Installation record saved for ${selectedId}.`);
+    } catch (err) {
+      setSavedMsg(err.message || 'Error saving installation.');
+    }
     setTimeout(() => setSavedMsg(''), 3000);
   };
 
-  const handleSavePreview = () => {
-    updateInstallation(selectedId, form);
-    setSavedMsg(`Installation record saved for ${selectedId}.`);
-    setTimeout(() => setSavedMsg(''), 3000);
-  };
-
-  const cardCls = 'rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4';
-  const inputCls = 'w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700';
+  const cardCls = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4';
+  const inputCls = 'w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500';
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5 font-sans">
+    <div className="max-w-7xl mx-auto space-y-4 font-sans">
       <InstrumentationHeader
         breadcrumb="Instrumentation / Installation & Location"
         title="Installation & Location"
@@ -80,30 +107,34 @@ export default function InstallationLocationPage() {
 
       {/* Card 1: Installation Record */}
       <div className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           INSTALLATION RECORD
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700 block">Instrument</label>
-            {activeInst && (
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-                <InstrumentIcon type={activeInst.type} size="sm" />
-                <span>{activeInst.id}</span>
-              </div>
-            )}
             <select
               value={selectedId}
               onChange={e => setSelectedId(e.target.value)}
               className={inputCls}
             >
-              {instruments.map(i => (
-                <option key={i.id} value={i.id}>{i.id}</option>
-              ))}
+              {instruments.length === 0 ? (
+                <option value="">No instruments registered</option>
+              ) : (
+                instruments.map(i => (
+                  <option key={i.id} value={i.id}>{i.id}</option>
+                ))
+              )}
             </select>
+            {activeInst && (
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 pt-0.5">
+                <InstrumentIcon type={activeInst.type} size="sm" />
+                <span>{activeInst.id}</span>
+              </div>
+            )}
           </div>
 
-          <div className="space-y-1.5 md:pt-7">
+          <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700 block">Site / zone</label>
             <input
               type="text"
@@ -137,7 +168,7 @@ export default function InstallationLocationPage() {
 
       {/* Card 2: Geographical Position */}
       <div className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           GEOGRAPHICAL POSITION
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -180,153 +211,38 @@ export default function InstallationLocationPage() {
         </div>
       </div>
 
-      {/* Card 3: Site Preview */}
+      {/* Card 3: Interactive Satellite Map Picker */}
       <div className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-          SITE PREVIEW
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+          LOCATION MAP PICKER
         </div>
-        <div className="rounded-xl border border-slate-200 overflow-hidden bg-[#c5d4be] relative">
-          <div className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-md bg-white/95 border border-slate-200 text-[10px] font-bold tracking-wide text-slate-700 shadow-2xs">
-            ILLUSTRATIVE SITE
-          </div>
-          <svg viewBox="0 0 900 320" className="w-full h-[260px] sm:h-[310px] block">
-            {/* Topographic contour bands */}
-            <path d="M0,45 Q240,10 470,55 T900,35" fill="none" stroke="#9fb298" strokeWidth="1.5" />
-            <path d="M0,90 Q240,50 480,100 T900,80" fill="none" stroke="#9fb298" strokeWidth="1.5" />
-            <path d="M0,140 Q260,95 490,145 T900,125" fill="none" stroke="#9fb298" strokeWidth="1.5" />
-            <path d="M0,195 Q270,150 510,195 T900,175" fill="none" stroke="#9fb298" strokeWidth="1.5" />
-            <path d="M0,255 Q270,210 530,255 T900,235" fill="none" stroke="#9fb298" strokeWidth="1.5" />
-
-            {/* Project Boundary */}
-            <polygon
-              points="155,95 570,55 750,185 435,280 185,190"
-              fill="#65a30d"
-              fillOpacity="0.10"
-              stroke="#14532d"
-              strokeWidth="2.2"
-              strokeDasharray="6 6"
-            />
-
-            {/* Highway / Alignment */}
-            <path d="M0,245 Q175,180 350,235 T680,220 T900,155" fill="none" stroke="#ffffff" strokeWidth="14" />
-            <path d="M0,245 Q175,180 350,235 T680,220 T900,155" fill="none" stroke="#94a3b8" strokeWidth="6" strokeDasharray="10 8" />
-
-            {/* North arrow */}
-            <g transform="translate(845, 34)">
-              <text x="0" y="-6" textAnchor="middle" fontSize="13" fontWeight="700" fill="#1e293b">N</text>
-              <polygon points="0,2 -9,26 0,20 9,26" fill="#0f3d2e" />
-            </g>
-
-            {/* Sample & Live Markers */}
-            <g transform="translate(260, 175)">
-              <circle r="11" fill="#0f5132" stroke="#ffffff" strokeWidth="2.5" />
-              <text x="16" y="4" fontSize="12" fontWeight="700" fill="#0f172a">PZ-001</text>
-            </g>
-            <g transform="translate(415, 118)">
-              <circle r="11" fill="#d97706" stroke="#ffffff" strokeWidth="2.5" />
-              <text x="16" y="4" fontSize="12" fontWeight="700" fill="#0f172a">TL-002</text>
-            </g>
-            <g transform="translate(570, 200)">
-              <circle r="11" fill="#dc2626" stroke="#ffffff" strokeWidth="2.5" />
-              <text x="16" y="4" fontSize="12" fontWeight="700" fill="#0f172a">ARG-003</text>
-            </g>
-            <g transform="translate(725, 112)">
-              <circle r="11" fill="#2563eb" stroke="#ffffff" strokeWidth="2.5" />
-              <text x="16" y="4" fontSize="12" fontWeight="700" fill="#0f172a">GW-001</text>
-            </g>
-          </svg>
-        </div>
-        <p className="text-[11px] text-slate-400">
-          Schematic map preview; coordinates above are sample values.
-        </p>
-      </div>
-
-      {/* Card 4: Record Equipment Position */}
-      <form onSubmit={handleSaveEquipment} className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-          RECORD EQUIPMENT POSITION
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Device *</label>
-            <select
-              value={equipForm.id}
-              onChange={e => setEquipForm(p => ({ ...p, id: e.target.value }))}
-              className={inputCls}
-            >
-              {equipmentLocations.map(eq => (
-                <option key={eq.id} value={eq.id}>
-                  {eq.id} · {eq.category}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Latitude *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. 27.0685"
-              value={equipForm.latitude}
-              onChange={e => setEquipForm(p => ({ ...p, latitude: e.target.value }))}
-              className={inputCls}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Longitude *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. 88.2660"
-              value={equipForm.longitude}
-              onChange={e => setEquipForm(p => ({ ...p, longitude: e.target.value }))}
-              className={inputCls}
-            />
-          </div>
-        </div>
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            className="px-4 py-2 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold cursor-pointer shadow-xs"
-          >
-            Save equipment location
-          </button>
-        </div>
-      </form>
-
-      {/* Card 5: Equipment Locations Table */}
-      <div className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-          EQUIPMENT LOCATIONS
-        </div>
-        <div className="overflow-x-auto border border-slate-200 rounded-lg">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                <th className="py-2.5 px-3">DEVICE</th>
-                <th className="py-2.5 px-3">CATEGORY</th>
-                <th className="py-2.5 px-3">COORDINATES</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {equipmentLocations.map(eq => (
-                <tr key={eq.id} className="hover:bg-slate-50/70">
-                  <td className="py-2.5 px-3 font-semibold text-slate-800">
-                    <div className="flex items-center gap-2">
-                      <InstrumentIcon type={eq.category === 'Standalone device' ? 'Tiltmeter' : 'device'} size="sm" />
-                      <span>{eq.id}</span>
-                    </div>
-                  </td>
-                  <td className="py-2.5 px-3 text-slate-600">{eq.category}</td>
-                  <td className="py-2.5 px-3 font-mono text-slate-600">
-                    {eq.latitude && eq.longitude ? `${eq.latitude}, ${eq.longitude}` : 'Not recorded'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <MapPicker
+          latitude={mapLat}
+          longitude={mapLng}
+          deployedDevices={loggerMarkers}
+          selectedDeviceId={associatedLogger?.id || null}
+          onChange={({ latitude, longitude }) =>
+            setForm(p => ({
+              ...p,
+              latitude: String(latitude),
+              longitude: String(longitude),
+            }))
+          }
+          height="320px"
+        />
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span>
+            Click or drag the target pin to set the instrument's coordinates. Datalogger pin(s) are fixed reference markers.
+          </span>
+          {associatedLogger && (
+            <span className="font-mono text-slate-700 font-semibold">
+              {associatedLogger.id}:{' '}
+              {associatedLogger.latitude != null && associatedLogger.longitude != null
+                ? `${Number(associatedLogger.latitude).toFixed(5)}, ${Number(associatedLogger.longitude).toFixed(5)}`
+                : 'No GPS set'}
+              {distanceM !== null ? ` · Distance: ${distanceM >= 1000 ? `${(distanceM / 1000).toFixed(2)} km` : `${distanceM} m`}` : ''}
+            </span>
+          )}
         </div>
       </div>
 

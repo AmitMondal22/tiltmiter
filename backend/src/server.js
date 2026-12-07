@@ -31,6 +31,7 @@ import { maintenanceRoutes } from './modules/maintenance/maintenance.routes.js';
 import { structuresRoutes } from './modules/structures/structures.routes.js';
 import { notificationsRoutes } from './modules/notifications/notifications.routes.js';
 import { digitalTwinsRoutes } from './modules/digital-twins/digitalTwins.routes.js';
+import { instrumentationRoutes } from './modules/instrumentation/instrumentation.routes.js';
 import { startTelemetrySimulator, stopTelemetrySimulator } from './services/telemetrySimulatorService.js';
 import './services/threadPool.js'; // Initialize Worker Thread pool for heavy CPU/math operations
 
@@ -240,6 +241,7 @@ async function startWorker() {
     await fastify.register(structuresRoutes);
     await fastify.register(notificationsRoutes);
     await fastify.register(digitalTwinsRoutes);
+    await fastify.register(instrumentationRoutes);
 
     // Health & Cluster Info Endpoint
     fastify.get('/health', async () => {

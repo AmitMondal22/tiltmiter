@@ -1,4 +1,18 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import {
+  getDevices,
+  getInstruments,
+  createInstrument,
+  updateInstrument as apiUpdateInstrument,
+  updateInstrumentThresholds as apiUpdateThresholds,
+  deleteInstrument as apiDeleteInstrument,
+  getDataloggerChannels,
+  updateDataloggerChannels,
+  updateInstrumentCalibration,
+  updateInstrumentInstallation,
+  updateEquipmentLocation,
+  saveInstrumentCommissioning,
+} from '../api/apiClient';
 
 export const INSTRUMENT_TYPES = [
   { id: 'Piezometer', label: 'Piezometer', icon: 'droplet', color: '#0ea5e9', rawUnit: 'Hz', engUnit: 'kPa', compatibleInterfaces: ['Vibrating wire', '4-20 mA'] },
@@ -33,251 +47,343 @@ export const INSTRUMENT_TYPES = [
   { id: 'Emergency warning station', label: 'Emergency warning station', icon: 'siren', color: '#dc2626', rawUnit: 'state', engUnit: 'state', compatibleInterfaces: ['Relay / 4G'] },
 ];
 
-const STORAGE_KEY = 'inclinox_instrumentation_v1';
+const DEFAULT_CHANNELS = Array.from({ length: 8 }, (_, idx) => ({
+  channel: `CH ${idx + 1}`,
+  interfaceType: '',
+  instrumentId: 'Unassigned',
+}));
 
-const DEFAULT_STATE = {
-  projectContext: 'Highway Slope Monitoring / Section A',
-  instruments: [
-    {
-      id: 'PZ-001',
-      type: 'Piezometer',
-      serialNumber: 'SN-PZ-2026-001',
-      manufacturer: 'Geokon',
-      associatedDevice: 'GNX-001',
-      latitude: '27.0680',
-      longitude: '88.2650',
-      thresholds: { warning: 45, critical: 75, unit: 'kPa' },
-    },
-    {
-      id: 'TL-002',
-      type: 'Tiltmeter',
-      serialNumber: 'SN-TL-2026-002',
-      manufacturer: 'IoTBlitz',
-      associatedDevice: 'TL-002',
-      latitude: '27.0695',
-      longitude: '88.2672',
-      thresholds: { warning: 2.5, critical: 5.0, unit: '°' },
-    },
-    {
-      id: 'ARG-003',
-      type: 'Rockfall sensor',
-      serialNumber: 'SN-ARG-2026-003',
-      manufacturer: 'IoTBlitz',
-      associatedDevice: 'ARG-003',
-      latitude: '27.0672',
-      longitude: '88.2688',
-      thresholds: { warning: 6.0, critical: 12.0, unit: 'g' },
-    },
-    {
-      id: 'CM-001',
-      type: 'Crackmeter',
-      serialNumber: 'SN-CM-2026-001',
-      manufacturer: 'Sisgeo',
-      associatedDevice: 'GNX-001',
-      latitude: '27.0684',
-      longitude: '88.2660',
-      thresholds: { warning: 5.0, critical: 12.0, unit: 'mm' },
-    },
-    {
-      id: 'RAIN-001',
-      type: 'Rain gauge',
-      serialNumber: 'SN-RN-2026-001',
-      manufacturer: 'Davis',
-      associatedDevice: 'Unassigned',
-      latitude: '',
-      longitude: '',
-      thresholds: { warning: 25, critical: 50, unit: 'mm/hr' },
-    },
-  ],
-  selectedDatalogger: 'GNX-001',
-  channels: [
-    { channel: 'CH 1', interfaceType: 'Vibrating wire', instrumentId: 'PZ-001' },
-    { channel: 'CH 2', interfaceType: 'Vibrating wire', instrumentId: 'CM-001' },
-    { channel: 'CH 3', interfaceType: 'Vibrating wire', instrumentId: 'Unassigned' },
-    { channel: 'CH 4', interfaceType: 'Vibrating wire', instrumentId: 'Unassigned' },
-    { channel: 'CH 5', interfaceType: 'Vibrating wire', instrumentId: 'Unassigned' },
-    { channel: 'CH 6', interfaceType: 'Vibrating wire', instrumentId: 'Unassigned' },
-    { channel: 'CH 7', interfaceType: 'Vibrating wire', instrumentId: 'Unassigned' },
-    { channel: 'CH 8', interfaceType: 'Vibrating wire', instrumentId: 'Unassigned' },
-  ],
-  calibrations: {
-    'PZ-001': {
-      rawUnit: 'Hz',
-      engineeringUnit: 'kPa',
-      method: 'Manufacturer formula',
-      zeroReading: '2450.0',
-      coefficients: '',
-      tempCorrection: 'Disabled',
-      calibrationDate: '2026-11-28',
-    },
-  },
-  installations: {
-    'PZ-001': {
-      siteZone: 'Section A',
-      chainage: 'KM 12+450',
-      depthM: '8.0',
-      latitude: '27.0680',
-      longitude: '88.2650',
-      elevationM: '1740',
-      installationDate: '2026-11-28',
-    },
-  },
-  equipmentLocations: [
-    { id: 'GNX-001', category: 'Datalogger', latitude: '27.068', longitude: '88.265' },
-    { id: 'TL-002', category: 'Standalone device', latitude: '', longitude: '' },
-    { id: 'GW-001', category: 'Gateway', latitude: '27.069', longitude: '88.271' },
-  ],
-  commissioningChecklist: [
-    { id: 'connectivity', test: 'Network connectivity', sampleResult: 'Last packet received', confirmed: false },
-    { id: 'raw_reading', test: 'Sensor raw reading', sampleResult: '2450 Hz', confirmed: false },
-    { id: 'eng_reading', test: 'Engineering reading', sampleResult: '47.6 kPa', confirmed: false },
-    { id: 'baseline', test: 'Baseline record', sampleResult: 'Pending engineer review', confirmed: false },
-    { id: 'verified', test: 'Installation verified', sampleResult: 'Location and photos', confirmed: false },
-  ],
-};
+const DEFAULT_CHECKLIST = [
+  { id: 'connectivity', test: 'Network connectivity', sampleResult: 'Last packet received', confirmed: false },
+  { id: 'raw_reading', test: 'Sensor raw reading', sampleResult: '2450 Hz', confirmed: false },
+  { id: 'eng_reading', test: 'Engineering reading', sampleResult: '47.6 kPa', confirmed: false },
+  { id: 'baseline', test: 'Baseline record', sampleResult: 'Pending engineer review', confirmed: false },
+  { id: 'verified', test: 'Installation verified', sampleResult: 'Location and photos', confirmed: false },
+];
 
 const InstrumentationContext = createContext(null);
 
 export function InstrumentationProvider({ children }) {
-  const [state, setState] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        return { ...DEFAULT_STATE, ...JSON.parse(saved) };
+  const [devices, setDevices] = useState([]);
+  const [instruments, setInstruments] = useState([]);
+  const [selectedDatalogger, setSelectedDataloggerState] = useState('');
+  const [selectedInstrument, setSelectedInstrument] = useState('');
+  const [channels, setChannels] = useState(DEFAULT_CHANNELS);
+  const [calibrations, setCalibrations] = useState({});
+  const [installations, setInstallations] = useState({});
+  const [checklistsByInstrument, setChecklistsByInstrument] = useState({});
+  const [loading, setLoading] = useState(false);
+
+  const hydrateInstruments = useCallback((rows = []) => {
+    const calMap = {};
+    const instMap = {};
+    const chkMap = {};
+
+    const normalized = rows.map(r => {
+      if (r.calibration) {
+        calMap[r.id] = {
+          rawUnit: r.calibration.rawUnit || 'Hz',
+          engineeringUnit: r.calibration.engineeringUnit || 'kPa',
+          method: r.calibration.method || 'Manufacturer formula',
+          zeroReading: r.calibration.zeroReading ?? '0.0',
+          coefficients: r.calibration.coefficients || '',
+          tempCorrection: r.calibration.tempCorrection || 'Disabled',
+          calibrationDate: r.calibration.calibrationDate || new Date().toISOString().slice(0, 10),
+        };
       }
-    } catch (_) {}
-    return DEFAULT_STATE;
-  });
+      if (r.installation) {
+        instMap[r.id] = {
+          siteZone: r.installation.siteZone || '',
+          chainage: r.installation.chainage || '',
+          depthM: r.installation.depthM || '',
+          latitude: r.installation.latitude !== null && r.installation.latitude !== undefined ? String(r.installation.latitude) : '',
+          longitude: r.installation.longitude !== null && r.installation.longitude !== undefined ? String(r.installation.longitude) : '',
+          elevationM: r.installation.elevationM || '',
+          installationDate: r.installation.installationDate || new Date().toISOString().slice(0, 10),
+        };
+      }
+      if (Array.isArray(r.commissioningChecks) && r.commissioningChecks.length > 0) {
+        chkMap[r.id] = r.commissioningChecks.map(c => ({
+          id: c.checkKey,
+          test: c.label,
+          sampleResult: c.sampleResult || '',
+          confirmed: Boolean(c.confirmed),
+        }));
+      }
+
+      return {
+        id: r.id,
+        type: r.instrumentType,
+        serialNumber: r.serialNumber || '',
+        manufacturer: r.manufacturer || '',
+        associatedDevice: r.associatedDeviceId || 'Unassigned',
+        latitude: r.latitude !== null && r.latitude !== undefined ? String(r.latitude) : '',
+        longitude: r.longitude !== null && r.longitude !== undefined ? String(r.longitude) : '',
+        thresholds: r.thresholds || { warning: 10, critical: 20, unit: 'kPa' },
+        status: r.status || 'REGISTERED',
+      };
+    });
+
+    setInstruments(normalized);
+    setCalibrations(calMap);
+    setInstallations(instMap);
+    setChecklistsByInstrument(chkMap);
+  }, []);
+
+  const loadChannelsForDatalogger = useCallback(async (deviceId) => {
+    if (!deviceId) {
+      setChannels(DEFAULT_CHANNELS);
+      return;
+    }
+    try {
+      const res = await getDataloggerChannels(deviceId);
+      if (Array.isArray(res?.channels) && res.channels.length > 0) {
+        setChannels(
+          res.channels.map(ch => ({
+            channel: ch.channelCode,
+            interfaceType: ch.instrumentId ? (ch.interfaceType || 'Vibrating wire') : '',
+            instrumentId: ch.instrumentId || 'Unassigned',
+          }))
+        );
+      } else {
+        setChannels(DEFAULT_CHANNELS);
+      }
+    } catch {
+      setChannels(DEFAULT_CHANNELS);
+    }
+  }, []);
+
+  const refreshInstrumentation = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [devRes, instRes] = await Promise.all([
+        getDevices().catch(() => ({ devices: [] })),
+        getInstruments().catch(() => ({ instruments: [] })),
+      ]);
+
+      const devList = Array.isArray(devRes?.devices) ? devRes.devices : [];
+      setDevices(devList);
+
+      const instList = Array.isArray(instRes?.instruments) ? instRes.instruments : [];
+      hydrateInstruments(instList);
+      setSelectedInstrument(prev =>
+        prev && instList.some(i => i.id === prev) ? prev : (instList[0]?.id || '')
+      );
+
+      const dataloggers = devList.filter(
+        d => d.category === 'Datalogger' || String(d.deviceModel || '').startsWith('GNX-')
+      );
+      const defaultLogger = dataloggers[0]?.id || '';
+      setSelectedDataloggerState(prev => {
+        const next = prev && dataloggers.some(d => d.id === prev) ? prev : defaultLogger;
+        if (next) loadChannelsForDatalogger(next);
+        return next;
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [hydrateInstruments, loadChannelsForDatalogger]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (_) {}
-  }, [state]);
+    refreshInstrumentation();
+  }, [refreshInstrumentation]);
 
-  const registerInstrument = (inst) => {
+  const setSelectedDatalogger = useCallback((deviceId) => {
+    setSelectedDataloggerState(deviceId);
+    loadChannelsForDatalogger(deviceId);
+  }, [loadChannelsForDatalogger]);
+
+  const dataloggers = devices.filter(
+    d => d.category === 'Datalogger' || String(d.deviceModel || '').startsWith('GNX-')
+  );
+  const nonGatewayDevices = devices.filter(
+    d => d.category !== 'Gateway' && !String(d.deviceModel || '').toLowerCase().includes('gateway')
+  );
+  const equipmentLocations = devices.map(d => ({
+    id: d.id,
+    category: d.category || 'Standalone device',
+    deviceModel: d.deviceModel || 'InclinoX',
+    latitude: d.latitude !== null && d.latitude !== undefined ? String(d.latitude) : '',
+    longitude: d.longitude !== null && d.longitude !== undefined ? String(d.longitude) : '',
+  }));
+
+  const projectContext = selectedDatalogger
+    ? `Datalogger: ${selectedDatalogger} · ${instruments.length} instrument(s)`
+    : `${instruments.length} instrument(s) · ${devices.length} device(s)`;
+
+  const registerInstrument = async (inst) => {
     const cleanId = String(inst.id || '').trim().toUpperCase();
     if (!cleanId) return { ok: false, error: 'Instrument ID is required' };
-    if (state.instruments.some(i => i.id.toUpperCase() === cleanId)) {
+    if (instruments.some(i => i.id.toUpperCase() === cleanId)) {
       return { ok: false, error: `Instrument ${cleanId} already exists` };
     }
     const typeMeta = INSTRUMENT_TYPES.find(t => t.id === inst.type) || INSTRUMENT_TYPES[0];
-    const newInst = {
-      id: cleanId,
-      type: inst.type || 'Piezometer',
-      serialNumber: inst.serialNumber || '',
-      manufacturer: inst.manufacturer || '',
-      associatedDevice: inst.associatedDevice || 'Unassigned',
-      latitude: inst.latitude || '',
-      longitude: inst.longitude || '',
-      thresholds: { warning: 10, critical: 20, unit: typeMeta.engUnit },
-    };
-
-    setState(prev => ({
-      ...prev,
-      instruments: [newInst, ...prev.instruments],
-      calibrations: {
-        ...prev.calibrations,
-        [cleanId]: {
-          rawUnit: typeMeta.rawUnit,
-          engineeringUnit: typeMeta.engUnit,
-          method: 'Manufacturer formula',
-          zeroReading: '0.0',
-          coefficients: '',
-          tempCorrection: 'Disabled',
-          calibrationDate: new Date().toISOString().slice(0, 10),
+    try {
+      const res = await createInstrument({
+        id: cleanId,
+        instrumentType: inst.type || 'Piezometer',
+        serialNumber: inst.serialNumber || '',
+        manufacturer: inst.manufacturer || '',
+        associatedDeviceId: inst.associatedDevice && inst.associatedDevice !== 'Not assigned' ? inst.associatedDevice : null,
+        latitude: inst.latitude || null,
+        longitude: inst.longitude || null,
+        rawUnit: typeMeta.rawUnit,
+        engineeringUnit: typeMeta.engUnit,
+        thresholds: { warning: 10, critical: 20, unit: typeMeta.engUnit },
+      });
+      await refreshInstrumentation();
+      const created = res?.instrument;
+      return {
+        ok: true,
+        instrument: {
+          id: created?.id || cleanId,
+          type: created?.instrumentType || inst.type || 'Piezometer',
         },
-      },
-      installations: {
-        ...prev.installations,
-        [cleanId]: {
-          siteZone: 'Section A',
-          chainage: 'KM 12+500',
-          depthM: '5.0',
-          latitude: inst.latitude || '27.0680',
-          longitude: inst.longitude || '88.2650',
-          elevationM: '1740',
-          installationDate: new Date().toISOString().slice(0, 10),
-        },
-      },
-    }));
-    return { ok: true, instrument: newInst };
+      };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Failed to register instrument' };
+    }
   };
 
-  const updateInstrumentThresholds = (id, thresholds) => {
-    setState(prev => ({
-      ...prev,
-      instruments: prev.instruments.map(i => (i.id === id ? { ...i, thresholds } : i)),
-    }));
+  const updateInstrumentThresholds = async (id, thresholds) => {
+    const res = await apiUpdateThresholds(id, thresholds);
+    setInstruments(prev => prev.map(i => (i.id === id ? { ...i, thresholds } : i)));
+    return res;
+  };
+
+  const updateInstrumentById = async (id, data) => {
+    const res = await apiUpdateInstrument(id, data);
+    await refreshInstrumentation();
+    return res;
+  };
+
+  const deleteInstrumentById = async (id) => {
+    await apiDeleteInstrument(id);
+    await refreshInstrumentation();
   };
 
   const assignChannelInstrument = (channelName, instrumentId) => {
-    setState(prev => ({
-      ...prev,
-      channels: prev.channels.map(ch =>
-        ch.channel === channelName ? { ...ch, instrumentId: instrumentId || 'Unassigned' } : ch
-      ),
-    }));
-  };
+    const cleanId = instrumentId || 'Unassigned';
+    const instObj = instruments.find(i => i.id === cleanId);
+    const instMeta = instObj ? INSTRUMENT_TYPES.find(t => t.id === instObj.type) : null;
+    const defaultIface = instMeta?.compatibleInterfaces?.[0] || 'Vibrating wire';
 
-  const updateCalibration = (instrumentId, data) => {
-    setState(prev => ({
-      ...prev,
-      calibrations: {
-        ...prev.calibrations,
-        [instrumentId]: { ...(prev.calibrations[instrumentId] || {}), ...data },
-      },
-    }));
-  };
-
-  const updateInstallation = (instrumentId, data) => {
-    setState(prev => ({
-      ...prev,
-      installations: {
-        ...prev.installations,
-        [instrumentId]: { ...(prev.installations[instrumentId] || {}), ...data },
-      },
-      instruments: prev.instruments.map(i =>
-        i.id === instrumentId
+    setChannels(prev =>
+      prev.map(ch =>
+        ch.channel === channelName
           ? {
-              ...i,
-              latitude: data.latitude ?? i.latitude,
-              longitude: data.longitude ?? i.longitude,
+              ...ch,
+              instrumentId: cleanId,
+              interfaceType: cleanId === 'Unassigned' ? '' : (ch.interfaceType || defaultIface),
             }
-          : i
-      ),
-    }));
+          : ch
+      )
+    );
   };
 
-  const saveEquipmentLocation = (equipmentId, latitude, longitude) => {
-    setState(prev => ({
-      ...prev,
-      equipmentLocations: prev.equipmentLocations.map(eq =>
-        eq.id === equipmentId ? { ...eq, latitude, longitude } : eq
-      ),
-    }));
+  const assignChannelInterface = (channelName, interfaceType) => {
+    setChannels(prev =>
+      prev.map(ch =>
+        ch.channel === channelName ? { ...ch, interfaceType: interfaceType || '' } : ch
+      )
+    );
   };
 
-  const toggleCommissioningCheck = (itemId) => {
-    setState(prev => ({
+  const saveChannelMappings = async () => {
+    if (!selectedDatalogger) return { ok: false, error: 'Select a datalogger first.' };
+    await updateDataloggerChannels(
+      selectedDatalogger,
+      channels.map(ch => ({
+        channelCode: ch.channel,
+        interfaceType: ch.instrumentId === 'Unassigned' ? null : (ch.interfaceType || 'Vibrating wire'),
+        instrumentId: ch.instrumentId === 'Unassigned' ? null : ch.instrumentId,
+      }))
+    );
+    await refreshInstrumentation();
+    return { ok: true };
+  };
+
+  const updateCalibration = async (instrumentId, data) => {
+    setCalibrations(prev => ({
       ...prev,
-      commissioningChecklist: prev.commissioningChecklist.map(item =>
-        item.id === itemId ? { ...item, confirmed: !item.confirmed } : item
-      ),
+      [instrumentId]: { ...(prev[instrumentId] || {}), ...data },
     }));
+    await updateInstrumentCalibration(instrumentId, data);
+    await refreshInstrumentation();
+  };
+
+  const updateInstallation = async (instrumentId, data) => {
+    setInstallations(prev => ({
+      ...prev,
+      [instrumentId]: { ...(prev[instrumentId] || {}), ...data },
+    }));
+    await updateInstrumentInstallation(instrumentId, data);
+    await refreshInstrumentation();
+  };
+
+  const saveEquipmentLocation = async (equipmentId, latitude, longitude) => {
+    await updateEquipmentLocation(equipmentId, latitude, longitude);
+    await refreshInstrumentation();
+  };
+
+  const getChecklistForInstrument = (instrumentId) => {
+    if (instrumentId && checklistsByInstrument[instrumentId]) {
+      return checklistsByInstrument[instrumentId];
+    }
+    return DEFAULT_CHECKLIST;
+  };
+
+  const toggleCommissioningCheck = (instrumentId, itemId) => {
+    setChecklistsByInstrument(prev => {
+      const current = prev[instrumentId] || DEFAULT_CHECKLIST;
+      return {
+        ...prev,
+        [instrumentId]: current.map(item =>
+          item.id === itemId ? { ...item, confirmed: !item.confirmed } : item
+        ),
+      };
+    });
+  };
+
+  const saveCommissioning = async (instrumentId) => {
+    const checks = getChecklistForInstrument(instrumentId);
+    const res = await saveInstrumentCommissioning(instrumentId, checks);
+    await refreshInstrumentation();
+    return res;
   };
 
   return (
     <InstrumentationContext.Provider
       value={{
-        ...state,
+        projectContext,
+        loading,
+        devices,
+        dataloggers,
+        nonGatewayDevices,
+        instruments,
+        selectedDatalogger,
+        setSelectedDatalogger,
+        selectedInstrument,
+        setSelectedInstrument,
+        channels,
+        calibrations,
+        installations,
+        equipmentLocations,
+        commissioningChecklist: getChecklistForInstrument(instruments[0]?.id),
+        getChecklistForInstrument,
+        refreshInstrumentation,
         registerInstrument,
+        updateInstrumentById,
         updateInstrumentThresholds,
+        deleteInstrumentById,
         assignChannelInstrument,
+        assignChannelInterface,
+        saveChannelMappings,
         updateCalibration,
         updateInstallation,
         saveEquipmentLocation,
         toggleCommissioningCheck,
+        saveCommissioning,
       }}
     >
       {children}

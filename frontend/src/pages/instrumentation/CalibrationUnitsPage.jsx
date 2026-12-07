@@ -24,10 +24,15 @@ export default function CalibrationUnitsPage() {
     projectContext,
     instruments,
     calibrations,
+    selectedInstrument: selectedId,
+    setSelectedInstrument: setSelectedId,
+    refreshInstrumentation,
     updateCalibration,
   } = useInstrumentation();
 
-  const [selectedId, setSelectedId] = useState(instruments[0]?.id || 'PZ-001');
+  useEffect(() => {
+    refreshInstrumentation();
+  }, [refreshInstrumentation]);
   const [form, setForm] = useState({
     rawUnit: 'Hz',
     engineeringUnit: 'kPa',
@@ -56,17 +61,22 @@ export default function CalibrationUnitsPage() {
 
   const activeInst = instruments.find(i => i.id === selectedId) || instruments[0];
 
-  const handleSavePreview = () => {
-    updateCalibration(selectedId, form);
-    setSavedMsg(`Calibration saved for ${selectedId}.`);
+  const handleSavePreview = async () => {
+    if (!selectedId) return;
+    try {
+      await updateCalibration(selectedId, form);
+      setSavedMsg(`Calibration saved for ${selectedId}.`);
+    } catch (err) {
+      setSavedMsg(err.message || 'Error saving calibration.');
+    }
     setTimeout(() => setSavedMsg(''), 3000);
   };
 
-  const cardCls = 'rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4';
-  const inputCls = 'w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700';
+  const cardCls = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4';
+  const inputCls = 'w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500';
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5 font-sans">
+    <div className="max-w-7xl mx-auto space-y-4 font-sans">
       <InstrumentationHeader
         breadcrumb="Instrumentation / Calibration & Units"
         title="Calibration & Units"
@@ -76,31 +86,35 @@ export default function CalibrationUnitsPage() {
 
       {/* Card 1: Calibration Parameters */}
       <div className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           CALIBRATION PARAMETERS
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700 block">Instrument</label>
-            {activeInst && (
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-                <InstrumentIcon type={activeInst.type} size="sm" />
-                <span>{activeInst.id}</span>
-              </div>
-            )}
             <select
               value={selectedId}
               onChange={e => setSelectedId(e.target.value)}
               className={inputCls}
             >
-              {instruments.map(i => (
-                <option key={i.id} value={i.id}>{i.id}</option>
-              ))}
+              {instruments.length === 0 ? (
+                <option value="">No instruments registered</option>
+              ) : (
+                instruments.map(i => (
+                  <option key={i.id} value={i.id}>{i.id}</option>
+                ))
+              )}
             </select>
+            {activeInst && (
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 pt-0.5">
+                <InstrumentIcon type={activeInst.type} size="sm" />
+                <span>{activeInst.id}</span>
+              </div>
+            )}
           </div>
 
-          <div className="space-y-1.5 md:pt-7">
+          <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700 block">Raw input unit</label>
             <input
               type="text"
@@ -137,7 +151,7 @@ export default function CalibrationUnitsPage() {
 
       {/* Card 2: Baseline & Validation */}
       <div className={cardCls}>
-        <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
           BASELINE &amp; VALIDATION
         </div>
 

@@ -4,11 +4,61 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
-  ArrowLeft, Compass, Crosshair, Cpu, Eye, EyeOff, RotateCcw,
-  CheckCircle2, Layers, MapPin, Move, Trash2, User, X, Zap
+  ArrowLeft, ChevronDown, ChevronRight, Compass, Crosshair, Cpu, Eye, EyeOff, Plus, RotateCcw,
+  CheckCircle2, Layers, LineChart, MapPin, Move, Share2, SlidersHorizontal, Trash2, User, X, Zap, ZoomIn, ZoomOut
 } from 'lucide-react';
 import { formatAssetUrl, updateDigitalTwinDevices } from '../api/apiClient';
 import { parseTelemetry, formatBatteryPercentage, formatCSQPercentage } from '../utils/telemetryHelper';
+import { getInstrumentTypeMeta, isSensorInTwinScope, normalizeLegacyInstrumentId } from '../utils/twinSensorHelper';
+import { InstrumentIcon } from './InstrumentationShared';
+import MergedSensorDataDrawer from './MergedSensorDataDrawer';
+
+const DEFORMATION_SCALE_BANDS = [
+  { key: 'gt15', hex: '#1e3a8a', num: 0x1e3a8a, velLabel: 'More than 15 mm/yr', dispLabel: 'More than +15 mm', speed: 1.0, isAlert: false },
+  { key: '10to15', hex: '#3b82f6', num: 0x3b82f6, velLabel: '10 to 15 mm/yr', dispLabel: '+10 to +15 mm', speed: 0.85, isAlert: false },
+  { key: '5to10', hex: '#0ea5e9', num: 0x0ea5e9, velLabel: '5 to 10 mm/yr', dispLabel: '+5 to +10 mm', speed: 0.75, isAlert: false },
+  { key: 'stable', hex: '#16a34a', num: 0x16a34a, velLabel: 'Stability', dispLabel: 'Stability (-2 to +5 mm)', speed: 0.65, isAlert: false },
+  { key: 'n10to0', hex: '#eab308', num: 0xeab308, velLabel: '-10 to 0 mm/yr', dispLabel: '-10 to -2 mm', speed: 0.95, isAlert: false },
+  { key: 'n20ton10', hex: '#f97316', num: 0xf97316, velLabel: '-20 to -10 mm/yr', dispLabel: '-20 to -10 mm', speed: 1.25, isAlert: true },
+  { key: 'lt40', hex: '#dc2626', num: 0xdc2626, velLabel: 'More than -40 mm/yr', dispLabel: 'Critical (< -20 mm)', speed: 1.65, isAlert: true },
+];
+
+function getDeviceDataLedProfile(liveDev, legendMode = 'velocity') {
+  if (!liveDev) {
+    return { ...DEFORMATION_SCALE_BANDS[3], label: 'Stability', shouldPulse: true };
+  }
+  const statusUpper = String(liveDev.status || '').toUpperCase();
+  if (statusUpper === 'OFFLINE') {
+    return { key: 'offline', hex: '#64748b', num: 0x64748b, label: 'Offline', speed: 0, isAlert: false, shouldPulse: false };
+  }
+  if (statusUpper === 'CRITICAL' || statusUpper === 'ALERT') {
+    return { ...DEFORMATION_SCALE_BANDS[6], label: 'Critical / Alert', shouldPulse: true };
+  }
+
+  const parsed = parseTelemetry(liveDev.latestTelemetry || liveDev.rawPayload || liveDev) || {};
+  const dispVal = Number(
+    liveDev.displacement?.totalDisplacement_mm ??
+    liveDev.totalDisplacement ??
+    parsed.totalDisplacement ??
+    0
+  );
+  const tiltVal = Number(parsed.resultantTilt ?? liveDev.resultantTilt ?? 0);
+  // Use displacement (mm) directly, or approximate annual rate if velocity mode and explicit velocity absent
+  const metricVal = Number.isFinite(dispVal) && dispVal !== 0
+    ? (legendMode === 'velocity' && liveDev.velocityMmYr !== undefined ? Number(liveDev.velocityMmYr) : dispVal)
+    : tiltVal * 10;
+
+  if (statusUpper === 'WARNING') {
+    return { ...DEFORMATION_SCALE_BANDS[5], label: 'Warning', shouldPulse: true };
+  }
+  if (metricVal > 15) return { ...DEFORMATION_SCALE_BANDS[0], label: '> 15', shouldPulse: true };
+  if (metricVal > 10) return { ...DEFORMATION_SCALE_BANDS[1], label: '10 to 15', shouldPulse: true };
+  if (metricVal > 5) return { ...DEFORMATION_SCALE_BANDS[2], label: '5 to 10', shouldPulse: true };
+  if (metricVal >= -2) return { ...DEFORMATION_SCALE_BANDS[3], label: 'Stability', shouldPulse: true };
+  if (metricVal >= -10) return { ...DEFORMATION_SCALE_BANDS[4], label: '-10 to 0', shouldPulse: true };
+  if (metricVal >= -20) return { ...DEFORMATION_SCALE_BANDS[5], label: '-20 to -10', shouldPulse: true };
+  return { ...DEFORMATION_SCALE_BANDS[6], label: 'Critical', shouldPulse: true };
+}
  
 const PARAMETERS = [
   { key: 'resultantTilt', label: 'Resultant Tilt (°)', unit: '°' },
@@ -97,6 +147,169 @@ function createTiltmeterLabelTexture() {
   ctx.fillStyle = '#cbd5e1';
   ctx.font = 'bold 22px monospace';
   ctx.fillText('3-AXIS TELEMETRY NODE', 256, 457);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createSensorIconTopTexture(iconKey = 'gauge', accentHex = '#2563eb', typeLabel = 'SENSOR') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // Crisp metallic-white industrial faceplate
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Precision dark charcoal outer industrial bezel
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 16;
+  ctx.strokeRect(12, 12, 488, 488);
+
+  // Dark header bar + vibrant colored accent strip matching GeoNexa hardware
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(28, 28, 456, 74);
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(28, 102, 456, 12);
+
+  const upperLabel = String(typeLabel || 'SENSOR').toUpperCase().slice(0, 18);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 30px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(upperLabel, 256, 66);
+
+  // Subtle geometric corner crosshair reticles
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(64, 166);
+  ctx.lineTo(86, 166);
+  ctx.moveTo(64, 166);
+  ctx.lineTo(64, 188);
+  ctx.moveTo(448, 166);
+  ctx.lineTo(426, 166);
+  ctx.moveTo(448, 166);
+  ctx.lineTo(448, 188);
+  ctx.moveTo(64, 426);
+  ctx.lineTo(86, 426);
+  ctx.moveTo(64, 426);
+  ctx.lineTo(64, 404);
+  ctx.moveTo(448, 426);
+  ctx.lineTo(426, 426);
+  ctx.moveTo(448, 426);
+  ctx.lineTo(448, 404);
+  ctx.stroke();
+
+  // Center circular industrial emblem ring
+  ctx.beginPath();
+  ctx.arc(256, 294, 126, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 10;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(256, 294, 106, 0, Math.PI * 2);
+  ctx.fillStyle = `${accentHex}18`;
+  ctx.fill();
+
+  // High-contrast crisp sensor icon centered inside emblem
+  ctx.save();
+  ctx.translate(256, 294);
+  ctx.strokeStyle = accentHex;
+  ctx.fillStyle = accentHex;
+  ctx.lineWidth = 18;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (iconKey === 'move-horizontal' || iconKey === 'arrow-left-right') {
+    ctx.beginPath();
+    ctx.moveTo(-72, 0);
+    ctx.lineTo(72, 0);
+    ctx.moveTo(-40, -34);
+    ctx.lineTo(-74, 0);
+    ctx.lineTo(-40, 34);
+    ctx.moveTo(40, -34);
+    ctx.lineTo(74, 0);
+    ctx.lineTo(40, 34);
+    ctx.stroke();
+  } else if (iconKey === 'move-vertical' || iconKey === 'arrow-down-to-line') {
+    ctx.beginPath();
+    ctx.moveTo(0, -72);
+    ctx.lineTo(0, 72);
+    ctx.moveTo(-34, -40);
+    ctx.lineTo(0, -74);
+    ctx.lineTo(34, -40);
+    ctx.moveTo(-34, 40);
+    ctx.lineTo(0, 74);
+    ctx.lineTo(34, 40);
+    ctx.stroke();
+  } else if (iconKey === 'droplet' || iconKey === 'droplets') {
+    ctx.beginPath();
+    ctx.moveTo(0, -72);
+    ctx.bezierCurveTo(54, -14, 56, 36, 36, 58);
+    ctx.arc(0, 30, 44, 0.2 * Math.PI, 0.8 * Math.PI, false);
+    ctx.bezierCurveTo(-56, 36, -54, -14, 0, -72);
+    ctx.stroke();
+  } else if (iconKey === 'triangle' || iconKey === 'alert-triangle') {
+    ctx.beginPath();
+    ctx.moveTo(0, -68);
+    ctx.lineTo(66, 54);
+    ctx.lineTo(-66, 54);
+    ctx.closePath();
+    ctx.stroke();
+  } else if (iconKey === 'activity') {
+    ctx.beginPath();
+    ctx.moveTo(-76, 4);
+    ctx.lineTo(-42, 4);
+    ctx.lineTo(-18, -56);
+    ctx.lineTo(18, 56);
+    ctx.lineTo(42, 4);
+    ctx.lineTo(76, 4);
+    ctx.stroke();
+  } else if (iconKey === 'waves' || iconKey === 'waves-ladder') {
+    ctx.beginPath();
+    ctx.moveTo(-72, -22);
+    ctx.quadraticCurveTo(-36, -50, 0, -22);
+    ctx.quadraticCurveTo(36, 6, 72, -22);
+    ctx.moveTo(-72, 24);
+    ctx.quadraticCurveTo(-36, -4, 0, 24);
+    ctx.quadraticCurveTo(36, 52, 72, 24);
+    ctx.stroke();
+  } else if (iconKey === 'thermometer') {
+    ctx.beginPath();
+    ctx.moveTo(0, -68);
+    ctx.lineTo(0, 26);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 44, 28, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.arc(0, 10, 62, Math.PI * 0.82, Math.PI * 2.18);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, 10);
+    ctx.lineTo(38, -28);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 10, 12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Subtle dark footer strip
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(28, 448, 456, 36);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = 'bold 20px monospace';
+  ctx.fillText('GEONEXA NODE', 256, 467);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -337,9 +550,285 @@ function buildTiltmeterDeviceGroup({ scale, statusColor, isSelected, labelTextur
   };
 }
 
+function buildInstrumentSensorGroup({ scale, isSelected, sensorType = '', accentColor = 0x1d4ed8, iconTexture = null }) {
+  const deviceGroup = new THREE.Group();
+  const s = scale;
+  const tLower = String(sensorType || '').toLowerCase();
+
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    metalness: 0.78,
+    roughness: 0.25,
+  });
+  const whiteMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    metalness: 0.08,
+    roughness: 0.35,
+  });
+  const darkMetalMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    metalness: 0.48,
+    roughness: 0.42,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: isSelected ? 0xf97316 : accentColor,
+    metalness: 0.32,
+    roughness: 0.32,
+  });
+
+  // 1. Crackmeter / Joint Meter / Extensometer (CM-01 style: twin end anchor blocks + stainless telescoping rod)
+  if (tLower.includes('crack') || tLower.includes('joint') || tLower.includes('extenso') || tLower.includes('tension')) {
+    const blockGeo = new THREE.BoxGeometry(s * 0.72, s * 0.62, s * 0.68);
+    const footGeo = new THREE.BoxGeometry(s * 0.84, s * 0.1, s * 0.8);
+
+    [-s * 0.88, s * 0.88].forEach((bx) => {
+      const foot = new THREE.Mesh(footGeo, darkMetalMat);
+      foot.position.set(bx, s * 0.05, 0);
+      deviceGroup.add(foot);
+
+      const block = new THREE.Mesh(blockGeo, whiteMat);
+      block.position.set(bx, s * 0.1 + s * 0.31, 0);
+      deviceGroup.add(block);
+    });
+
+    const shaftGeo = new THREE.CylinderGeometry(s * 0.13, s * 0.13, s * 1.78, 16);
+    shaftGeo.rotateZ(Math.PI / 2);
+    const shaft = new THREE.Mesh(shaftGeo, steelMat);
+    shaft.position.set(0, s * 0.42, 0);
+    deviceGroup.add(shaft);
+
+    const barrelGeo = new THREE.CylinderGeometry(s * 0.22, s * 0.22, s * 0.68, 18);
+    barrelGeo.rotateZ(Math.PI / 2);
+    const barrel = new THREE.Mesh(barrelGeo, accentMat);
+    barrel.position.set(0, s * 0.42, 0);
+    deviceGroup.add(barrel);
+
+    const endCapGeo = new THREE.BoxGeometry(s * 0.42, s * 0.42, s * 0.06);
+    const face = new THREE.Mesh(endCapGeo, darkMetalMat);
+    face.position.set(-s * 0.88, s * 0.42, s * 0.35);
+    deviceGroup.add(face);
+
+    return {
+      deviceGroup,
+      topHeight: s * 0.95,
+      focusHeight: s * 0.42,
+      blinkMeta: null,
+    };
+  }
+
+  // 2. Piezometer / Water Level / Seepage Standpipe (PZ-01 style: clear tube with blue water column & white cap)
+  if (tLower.includes('piezo') || tLower.includes('water') || tLower.includes('seepage')) {
+    const padGeo = new THREE.CylinderGeometry(s * 0.48, s * 0.56, s * 0.14, 24);
+    const pad = new THREE.Mesh(padGeo, darkMetalMat);
+    pad.position.y = s * 0.07;
+    deviceGroup.add(pad);
+
+    const glassH = s * 2.1;
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.32,
+      roughness: 0.08,
+      clearcoat: 1.0,
+      depthWrite: false,
+    });
+    const tubeGeo = new THREE.CylinderGeometry(s * 0.36, s * 0.36, glassH, 24);
+    const tube = new THREE.Mesh(tubeGeo, glassMat);
+    tube.position.y = s * 0.14 + glassH / 2;
+    tube.renderOrder = 2;
+    deviceGroup.add(tube);
+
+    const waterH = glassH * 0.58;
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      transparent: true,
+      opacity: 0.85,
+      roughness: 0.15,
+    });
+    const waterGeo = new THREE.CylinderGeometry(s * 0.28, s * 0.28, waterH, 20);
+    const water = new THREE.Mesh(waterGeo, waterMat);
+    water.position.y = s * 0.14 + waterH / 2;
+    water.renderOrder = 1;
+    deviceGroup.add(water);
+
+    const capRingGeo = new THREE.CylinderGeometry(s * 0.4, s * 0.4, s * 0.1, 24);
+    const capRing = new THREE.Mesh(capRingGeo, darkMetalMat);
+    capRing.position.y = s * 0.14 + glassH + s * 0.05;
+    deviceGroup.add(capRing);
+
+    const capGeo = new THREE.CylinderGeometry(s * 0.39, s * 0.41, s * 0.28, 24);
+    const cap = new THREE.Mesh(capGeo, whiteMat);
+    cap.position.y = s * 0.14 + glassH + s * 0.24;
+    deviceGroup.add(cap);
+
+    const topY = s * 0.14 + glassH + s * 0.4;
+    return {
+      deviceGroup,
+      topHeight: topY,
+      focusHeight: s * 0.14 + glassH * 0.55,
+      blinkMeta: null,
+    };
+  }
+
+  // 3. Inclinometer / Tiltmeter / Settlement Probe (INC-01..03 style: yellow vertical probe with guide slots)
+  if (tLower.includes('inclin') || tLower.includes('tilt') || tLower.includes('settle') || tLower.includes('converg')) {
+    const yellowMat = new THREE.MeshStandardMaterial({
+      color: isSelected ? 0xf97316 : 0xfacc15,
+      metalness: 0.25,
+      roughness: 0.35,
+    });
+    const ferruleGeo = new THREE.CylinderGeometry(s * 0.26, s * 0.16, s * 0.42, 20);
+    const ferrule = new THREE.Mesh(ferruleGeo, darkMetalMat);
+    ferrule.position.y = s * 0.21;
+    deviceGroup.add(ferrule);
+
+    const bodyH = s * 1.78;
+    const bodyGeo = new THREE.CylinderGeometry(s * 0.35, s * 0.35, bodyH, 24);
+    const body = new THREE.Mesh(bodyGeo, yellowMat);
+    body.position.y = s * 0.42 + bodyH / 2;
+    deviceGroup.add(body);
+
+    // Dual dark guide slot ribs on front/sides
+    const ribGeo = new THREE.BoxGeometry(s * 0.1, bodyH * 0.72, s * 0.74);
+    const rib = new THREE.Mesh(ribGeo, darkMetalMat);
+    rib.position.y = s * 0.42 + bodyH * 0.48;
+    deviceGroup.add(rib);
+
+    const collarGeo = new THREE.CylinderGeometry(s * 0.38, s * 0.38, s * 0.14, 24);
+    const collar = new THREE.Mesh(collarGeo, darkMetalMat);
+    collar.position.y = s * 0.42 + bodyH + s * 0.07;
+    deviceGroup.add(collar);
+
+    const topCapMat = new THREE.MeshStandardMaterial({ color: 0x34d399, roughness: 0.35 });
+    const topCapGeo = new THREE.CylinderGeometry(s * 0.28, s * 0.34, s * 0.12, 24);
+    const topCap = new THREE.Mesh(topCapGeo, topCapMat);
+    topCap.position.y = s * 0.42 + bodyH + s * 0.18;
+    deviceGroup.add(topCap);
+
+    return {
+      deviceGroup,
+      topHeight: s * 0.42 + bodyH + s * 0.32,
+      focusHeight: s * 0.42 + bodyH * 0.65,
+      blinkMeta: null,
+    };
+  }
+
+  // 4. Survey Prism / GNSS / Radar / Camera / LiDAR (SP-01 style: 3-leg yellow tripod + optical head)
+  if (tLower.includes('prism') || tLower.includes('gnss') || tLower.includes('radar') || tLower.includes('camera') || tLower.includes('lidar')) {
+    const tripodYellowMat = new THREE.MeshStandardMaterial({
+      color: isSelected ? 0xf97316 : 0xfacc15,
+      metalness: 0.28,
+      roughness: 0.35,
+    });
+    const headY = s * 1.48;
+    const legSpread = s * 0.72;
+    const legGeo = new THREE.CylinderGeometry(s * 0.065, s * 0.048, s * 1.68, 10);
+
+    [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3].forEach((ang) => {
+      const lx = Math.cos(ang) * legSpread * 0.5;
+      const lz = Math.sin(ang) * legSpread * 0.5;
+      const leg = new THREE.Mesh(legGeo, tripodYellowMat);
+      leg.position.set(lx, headY * 0.5, lz);
+      leg.lookAt(Math.cos(ang) * legSpread, 0, Math.sin(ang) * legSpread);
+      leg.rotateX(Math.PI / 2);
+      deviceGroup.add(leg);
+    });
+
+    const mountGeo = new THREE.CylinderGeometry(s * 0.26, s * 0.3, s * 0.16, 18);
+    const mount = new THREE.Mesh(mountGeo, darkMetalMat);
+    mount.position.y = headY;
+    deviceGroup.add(mount);
+
+    const headGeo = new THREE.BoxGeometry(s * 0.64, s * 0.52, s * 0.54);
+    const head = new THREE.Mesh(headGeo, tripodYellowMat);
+    head.position.y = headY + s * 0.34;
+    deviceGroup.add(head);
+
+    const lensGeo = new THREE.CylinderGeometry(s * 0.17, s * 0.17, s * 0.16, 18);
+    lensGeo.rotateX(Math.PI / 2);
+    const lens = new THREE.Mesh(lensGeo, darkMetalMat);
+    lens.position.set(0, headY + s * 0.34, s * 0.28);
+    deviceGroup.add(lens);
+
+    return {
+      deviceGroup,
+      topHeight: headY + s * 0.72,
+      focusHeight: headY + s * 0.28,
+      blinkMeta: null,
+    };
+  }
+
+  // 5. Load Cell / Earth Pressure Cell (Industrial pancake/donut force transducer + strain collar)
+  if (tLower.includes('load') || tLower.includes('pressure')) {
+    const baseGeo = new THREE.CylinderGeometry(s * 0.82, s * 0.9, s * 0.16, 28);
+    const base = new THREE.Mesh(baseGeo, darkMetalMat);
+    base.position.y = s * 0.08;
+    deviceGroup.add(base);
+
+    const ringGeo = new THREE.CylinderGeometry(s * 0.72, s * 0.76, s * 0.36, 28);
+    const ring = new THREE.Mesh(ringGeo, steelMat);
+    ring.position.y = s * 0.16 + s * 0.18;
+    deviceGroup.add(ring);
+
+    const collarGeo = new THREE.CylinderGeometry(s * 0.78, s * 0.78, s * 0.18, 28);
+    const collar = new THREE.Mesh(collarGeo, accentMat);
+    collar.position.y = s * 0.16 + s * 0.18;
+    deviceGroup.add(collar);
+
+    const boreGeo = new THREE.CylinderGeometry(s * 0.3, s * 0.3, s * 0.44, 20);
+    const bore = new THREE.Mesh(boreGeo, darkMetalMat);
+    bore.position.y = s * 0.16 + s * 0.22;
+    deviceGroup.add(bore);
+
+    const bootGeo = new THREE.BoxGeometry(s * 0.34, s * 0.2, s * 0.24);
+    const boot = new THREE.Mesh(bootGeo, darkMetalMat);
+    boot.position.set(s * 0.78, s * 0.34, 0);
+    deviceGroup.add(boot);
+
+    return {
+      deviceGroup,
+      topHeight: s * 0.78,
+      focusHeight: s * 0.36,
+      blinkMeta: null,
+    };
+  }
+
+  // 6. Vibration / Strain / Accelerometer / General Sensor Module (SMA-01 style: clean rugged faceplate box)
+  const plinthGeo = new THREE.BoxGeometry(s * 1.48, s * 0.18, s * 1.18);
+  const plinth = new THREE.Mesh(plinthGeo, darkMetalMat);
+  plinth.position.y = s * 0.09;
+  deviceGroup.add(plinth);
+
+  const housingGeo = new THREE.BoxGeometry(s * 1.32, s * 0.96, s * 0.96);
+  const housing = new THREE.Mesh(housingGeo, whiteMat);
+  housing.position.y = s * 0.18 + s * 0.48;
+  deviceGroup.add(housing);
+
+  const bandGeo = new THREE.BoxGeometry(s * 1.38, s * 0.14, s * 1.02);
+  const band = new THREE.Mesh(bandGeo, accentMat);
+  band.position.y = s * 0.18 + s * 0.9;
+  deviceGroup.add(band);
+
+  if (iconTexture) {
+    const faceGeo = new THREE.PlaneGeometry(s * 1.06, s * 0.74);
+    const faceMat = new THREE.MeshBasicMaterial({ map: iconTexture });
+    const face = new THREE.Mesh(faceGeo, faceMat);
+    face.position.set(0, s * 0.18 + s * 0.46, s * 0.49);
+    deviceGroup.add(face);
+  }
+
+  return {
+    deviceGroup,
+    topHeight: s * 1.35,
+    focusHeight: s * 0.68,
+    blinkMeta: null,
+  };
+}
+
 export default function DigitalTwinGlbViewer({
   twin,
   allDevices = [],
+  sites = [],
   onBack,
   onTwinUpdated,
   canEdit = true,
@@ -363,6 +852,8 @@ export default function DigitalTwinGlbViewer({
     maxDim: 100,
     pinPositions: {},
     blinkTargets: [],
+    connectionsGroup: null,
+    connectionDotSets: [],
     fps: {
       yaw: 0,
       pitch: -0.08,
@@ -393,6 +884,10 @@ export default function DigitalTwinGlbViewer({
   const [blinkEnabled, setBlinkEnabled] = useState(true);
   const [viewMode, setViewMode] = useState('orbit'); // 'orbit' | 'fps' | 'tps'
   const [bgTheme, setBgTheme] = useState('light'); // 'light' | 'dark'
+  const [showInspector, setShowInspector] = useState(false);
+  const [showLegend, setShowLegend] = useState(true);
+  const [legendMode, setLegendMode] = useState('velocity'); // 'velocity' | 'displacement'
+  const [showDataDrawer, setShowDataDrawer] = useState(false);
 
   const [loadState, setLoadState] = useState(() =>
     twin?.glbUrl
@@ -402,7 +897,8 @@ export default function DigitalTwinGlbViewer({
   const [pickInfo, setPickInfo] = useState(null);
   const [savingPins, setSavingPins] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState(null);
-  const [addSensorId, setAddSensorId] = useState('');
+  const [expandedDeviceIds, setExpandedDeviceIds] = useState({});
+  const [connectionsByDevice, setConnectionsByDevice] = useState({});
   const sizeCommitTimerRef = useRef(null);
 
   // Keep refs of interaction state so canvas pointer handlers read latest values without rebuilding WebGL
@@ -411,36 +907,138 @@ export default function DigitalTwinGlbViewer({
     interactionStateRef.current = { pinMode, selectedDeviceId, mappedDevices, canEdit, blinkEnabled, viewMode };
   }, [pinMode, selectedDeviceId, mappedDevices, canEdit, blinkEnabled, viewMode]);
 
-  // Map all platform devices by ID for fast telemetry lookup
+  // Map all platform devices & instruments by ID for fast telemetry lookup
   const liveDeviceById = useMemo(() => {
     const map = {};
     allDevices.forEach(d => {
-      if (d?.id) map[String(d.id)] = d;
+      const key = d?.id ?? d?.deviceId;
+      if (key !== undefined && key !== null && key !== '') {
+        const sKey = String(key);
+        map[sKey] = d;
+        if (d.isInstrument && !sKey.startsWith('INST-INST')) {
+          map[`INST-${sKey}`] = d;
+        }
+      }
     });
     return map;
   }, [allDevices]);
 
-  // Available devices from same site / project (or all devices) that aren't mapped yet
-  const unmappedCandidates = useMemo(() => {
-    const mappedSet = new Set(mappedDevices.map(m => String(m.deviceId)));
-    const twinSiteId = twin?.siteId;
-    const twinProjectId = twin?.projectId;
-    return allDevices.filter(d => {
-      if (mappedSet.has(String(d.id))) return false;
-      if (twinSiteId && d.siteId && String(d.siteId) !== String(twinSiteId)) {
-        return false;
-      }
-      if (!twinSiteId && twinProjectId && d.projectId && Number(d.projectId) !== Number(twinProjectId)) {
-        return false;
-      }
-      return true;
+  // Enriched device objects for the MergedSensorDataDrawer (Graph & Table)
+  const drawerDevices = useMemo(() => {
+    return mappedDevices.map(m => {
+      const rawId = String(m.deviceId);
+      const canonicalId = liveDeviceById[rawId] ? rawId : normalizeLegacyInstrumentId(rawId);
+      const live = liveDeviceById[canonicalId] || liveDeviceById[rawId] || {};
+      return {
+        ...live,
+        id: rawId,
+        deviceId: rawId,
+        name: live.name || m.name || canonicalId,
+        siteId: live.siteId || m.siteId || twin?.siteId || null,
+        type: live.type || live.deviceModel || m.sensorType || 'Inclinometer',
+      };
     });
-  }, [allDevices, mappedDevices, twin]);
+  }, [mappedDevices, liveDeviceById, twin?.siteId]);
+
+  // Lookup map of placed entries keyed by both raw ID and canonical instrument ID
+  const mappedEntryById = useMemo(() => {
+    const map = {};
+    mappedDevices.forEach(m => {
+      const rawId = String(m.deviceId);
+      map[rawId] = m;
+      const canonicalId = normalizeLegacyInstrumentId(rawId);
+      if (canonicalId && !map[canonicalId]) {
+        map[canonicalId] = m;
+      }
+    });
+    return map;
+  }, [mappedDevices]);
+
+  // Strict project-scoped devices and nested child sensors inside each device
+  const { projectDeviceTree, standaloneSensors } = useMemo(() => {
+    const scopedEntries = allDevices.filter(d => isSensorInTwinScope(d, twin));
+    const deviceNodes = new Map();
+    const sensorNodes = [];
+
+    scopedEntries.forEach(entry => {
+      const id = String(entry.id ?? entry.deviceId);
+      if (!id) return;
+      if (entry.isInstrument) {
+        sensorNodes.push(entry);
+      } else {
+        deviceNodes.set(id, { device: entry, sensors: [] });
+      }
+    });
+
+    // Ensure already-pinned parent devices also appear in the tree
+    mappedDevices.forEach(m => {
+      const rawId = String(m.deviceId);
+      const canonicalId = liveDeviceById[rawId] ? rawId : normalizeLegacyInstrumentId(rawId);
+      const live = liveDeviceById[canonicalId] || liveDeviceById[rawId];
+      if (!live?.isInstrument && !m.isInstrument && !deviceNodes.has(rawId)) {
+        deviceNodes.set(rawId, {
+          device: {
+            ...(live || {}),
+            id: rawId,
+            deviceId: rawId,
+            name: live?.name || m.name || rawId,
+            isInstrument: false,
+          },
+          sensors: [],
+        });
+      }
+    });
+
+    const unattachedSensors = [];
+    sensorNodes.forEach(sensor => {
+      const parentId = sensor.associatedDeviceId ? String(sensor.associatedDeviceId) : '';
+      if (parentId && deviceNodes.has(parentId)) {
+        deviceNodes.get(parentId).sensors.push(sensor);
+      } else {
+        unattachedSensors.push(sensor);
+      }
+    });
+
+    return {
+      projectDeviceTree: Array.from(deviceNodes.values()),
+      standaloneSensors: unattachedSensors,
+    };
+  }, [allDevices, twin, mappedDevices, liveDeviceById]);
+
+  const unplacedProjectCount = useMemo(() => {
+    let count = 0;
+    projectDeviceTree.forEach(({ device, sensors }) => {
+      if (!mappedEntryById[String(device.id)]) count += 1;
+      sensors.forEach(s => {
+        if (!mappedEntryById[String(s.id)]) count += 1;
+      });
+    });
+    standaloneSensors.forEach(s => {
+      if (!mappedEntryById[String(s.id)]) count += 1;
+    });
+    return count;
+  }, [projectDeviceTree, standaloneSensors, mappedEntryById]);
 
   const activePinnedDevice = useMemo(
     () => mappedDevices.find(m => String(m.deviceId) === String(selectedDeviceId)) || null,
     [mappedDevices, selectedDeviceId]
   );
+
+  // Only show child sensors in 3D once their parent device is clicked/expanded (or connections active / sensor selected)
+  const visibleMappedDevices = useMemo(() => {
+    return mappedDevices.filter(dev => {
+      const id = String(dev.deviceId);
+      const live = liveDeviceById[id];
+      const isInstrumentNode = Boolean(live?.isInstrument || dev?.isInstrument);
+      if (!isInstrumentNode) return true;
+      const parentId = live?.associatedDeviceId || dev?.associatedDeviceId;
+      if (!parentId) return false;
+      const pKey = String(parentId);
+      if (expandedDeviceIds[pKey] || connectionsByDevice[pKey]) return true;
+      if (String(selectedDeviceId) === id || (pinMode && String(selectedDeviceId) === id)) return true;
+      return false;
+    });
+  }, [mappedDevices, liveDeviceById, expandedDeviceIds, connectionsByDevice, selectedDeviceId, pinMode]);
 
   const activeLiveRecord = activePinnedDevice ? liveDeviceById[String(activePinnedDevice.deviceId)] : null;
   const activeDeviceScale =
@@ -513,6 +1111,8 @@ export default function DigitalTwinGlbViewer({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
+    controls.zoomSpeed = 1.25;
+    controls.zoomToCursor = true;
     controls.maxPolarAngle = Math.PI * 0.485;
 
     // Balanced daylight rig (preserves rich greens and mountain ridge shadows)
@@ -531,11 +1131,15 @@ export default function DigitalTwinGlbViewer({
     const markersGroup = new THREE.Group();
     scene.add(markersGroup);
 
+    const connectionsGroup = new THREE.Group();
+    scene.add(connectionsGroup);
+
     threeRef.current.scene = scene;
     threeRef.current.camera = camera;
     threeRef.current.renderer = renderer;
     threeRef.current.controls = controls;
     threeRef.current.markersGroup = markersGroup;
+    threeRef.current.connectionsGroup = connectionsGroup;
     threeRef.current.meshes = [];
 
     const glbAssetUrl = formatAssetUrl(twin?.glbUrl);
@@ -606,11 +1210,11 @@ export default function DigitalTwinGlbViewer({
           fillLight.target.position.copy(center);
           fillLight.target.updateMatrixWorld();
 
-          camera.near = Math.max(0.5, maxDim * 0.005);
+          camera.near = 0.05;
           camera.far = Math.max(5000, maxDim * 10);
           camera.updateProjectionMatrix();
 
-          controls.minDistance = Math.max(1, maxDim * 0.04);
+          controls.minDistance = 0.25;
           controls.maxDistance = Math.max(500, maxDim * 4);
           controls.target.copy(center);
           camera.position.set(
@@ -773,8 +1377,8 @@ export default function DigitalTwinGlbViewer({
       const hits = threeRef.current.raycaster.intersectObjects(threeRef.current.meshes, false);
       if (hits.length > 0 && hoverReadoutRef.current) {
         const h = hits[0];
-        const meshLabel = h.object?.name || 'TerrainNode';
-        hoverReadoutRef.current.textContent = `Pick: mesh=${meshLabel} | x=${h.point.x.toFixed(3)} y=${h.point.y.toFixed(3)} z=${h.point.z.toFixed(3)}`;
+        const meshLabel = (h.object?.name || 'Terrain').replaceAll('_', ' ');
+        hoverReadoutRef.current.textContent = `${meshLabel} (${h.point.x.toFixed(1)}, ${h.point.y.toFixed(1)}, ${h.point.z.toFixed(1)})`;
       }
     };
 
@@ -799,6 +1403,7 @@ export default function DigitalTwinGlbViewer({
             setPickInfo(finished.lastHit);
             setMappedDevices(updatedList);
             setSelectedDeviceId(finished.deviceId);
+            setShowInspector(true);
             persistRef.current?.(
               updatedList,
               `Relocated ${finished.deviceId} to (${finished.lastHit.x}, ${finished.lastHit.y}, ${finished.lastHit.z})`
@@ -807,6 +1412,8 @@ export default function DigitalTwinGlbViewer({
           return;
         }
         setSelectedDeviceId(finished.deviceId);
+        setExpandedDeviceIds(prev => ({ ...prev, [String(finished.deviceId)]: true }));
+        setShowInspector(true);
         return;
       }
 
@@ -820,7 +1427,10 @@ export default function DigitalTwinGlbViewer({
       if (!isPinning) {
         const hitGroup = findDeviceGroupHit();
         if (hitGroup?.userData?.deviceId) {
-          setSelectedDeviceId(String(hitGroup.userData.deviceId));
+          const hitId = String(hitGroup.userData.deviceId);
+          setSelectedDeviceId(hitId);
+          setExpandedDeviceIds(prev => ({ ...prev, [hitId]: true }));
+          setShowInspector(true);
           return;
         }
       }
@@ -933,6 +1543,8 @@ export default function DigitalTwinGlbViewer({
       renderer.setSize(w, h);
     };
     window.addEventListener('resize', onResize);
+    const resizeObserver = new ResizeObserver(onResize);
+    resizeObserver.observe(container);
 
     // Animation loop + FPS terrain walker + blinking hardware LEDs + smooth HUD badge projection
     let animId = null;
@@ -950,20 +1562,38 @@ export default function DigitalTwinGlbViewer({
       if (targets.length > 0) {
         for (let i = 0; i < targets.length; i++) {
           const item = targets[i];
-          let level = 1;
-          if (shouldBlink) {
-            const speed = item.isAlert ? 1.5 : 0.65;
+          let level = item.shouldPulse ? 1 : 0.08;
+          if (shouldBlink && item.shouldPulse) {
+            const speed = item.speed || (item.isAlert ? 1.5 : 0.65);
             const wave = Math.sin((tSec * speed + item.phase) * Math.PI * 2);
-            // Smooth, calm heartbeat pulse: clearly ON for ~45% of cycle, dark OFF pause for ~55%
+            // Smooth heartbeat pulse colored directly by live device deformation/alert data
             level = wave > 0.1 ? Math.min(1, (wave - 0.1) / 0.35) : 0;
           }
-          item.statusMat.color.copy(offLedColor).lerp(item.onColor, 0.12 + level * 0.88);
-          item.statusMat.emissiveIntensity = 0.05 + level * (item.isSelected ? 2.2 : 1.75);
-          item.ledHaloMat.opacity = level * (item.isSelected ? 0.68 : 0.52);
-          const haloScale = 0.75 + level * 0.48;
+          item.statusMat.color.copy(offLedColor).lerp(item.onColor, 0.14 + level * 0.86);
+          item.statusMat.emissive.copy(item.onColor);
+          item.statusMat.emissiveIntensity = 0.06 + level * (item.isSelected ? 2.3 : 1.85);
+          item.ledHaloMat.color.copy(item.onColor);
+          item.ledHaloMat.opacity = level * (item.isSelected ? 0.68 : 0.55);
+          const haloScale = 0.75 + level * 0.52;
           item.ledHaloMesh.scale.setScalar(haloScale);
-          item.ledMesh.scale.setScalar(0.92 + level * 0.16);
-          item.ringMat.opacity = (item.isSelected ? 0.65 : 0.48) + level * 0.35;
+          item.ledMesh.scale.setScalar(0.92 + level * 0.18);
+          item.ringMat.color.copy(item.onColor);
+          item.ringMat.opacity = (item.isSelected ? 0.65 : 0.45) + level * 0.35;
+        }
+      }
+
+      const dotSets = threeRef.current.connectionDotSets;
+      if (dotSets && dotSets.length > 0) {
+        const flowSpeed = 2.4;
+        for (let i = 0; i < dotSets.length; i++) {
+          const set = dotSets[i];
+          const count = set.dots.length;
+          for (let j = 0; j < count; j++) {
+            const dot = set.dots[j];
+            const wave = 0.5 + 0.5 * Math.sin((j / Math.max(1, count)) * Math.PI * 3 - tSec * flowSpeed + set.phase);
+            dot.material.opacity = 0.25 + 0.72 * wave;
+            dot.scale.setScalar(0.75 + 0.5 * wave);
+          }
         }
       }
 
@@ -1098,13 +1728,19 @@ export default function DigitalTwinGlbViewer({
         const sx = (tempVec.x * 0.5 + 0.5) * cw;
         const sy = (-tempVec.y * 0.5 + 0.5) * ch;
         el.style.display = 'flex';
-        el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -135%)`;
+        const halfW = (el.offsetWidth || 84) * 0.5 + 8;
+        const fullH = (el.offsetHeight || 22) * 1.2 + 8;
+        const clampedX = Math.max(halfW, Math.min(Math.max(halfW, cw - halfW), sx));
+        const clampedY = Math.max(fullH, Math.min(Math.max(fullH, ch - 8), sy));
+        const liftPct = el.dataset.compact === '1' ? '-115%' : '-132%';
+        el.style.transform = `translate3d(${clampedX}px, ${clampedY}px, 0) translate(-50%, ${liftPct})`;
       }
     };
     animate();
 
     return () => {
       if (animId) cancelAnimationFrame(animId);
+      resizeObserver.disconnect();
       window.removeEventListener('resize', onResize);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown, true);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
@@ -1154,11 +1790,12 @@ export default function DigitalTwinGlbViewer({
 
     const { center, maxDim } = threeState;
     const baseScale = Math.max(0.55, maxDim * 0.022);
-    const labelTexture = mappedDevices.length > 0 ? createTiltmeterLabelTexture() : null;
+    const labelTexture = visibleMappedDevices.length > 0 ? createTiltmeterLabelTexture() : null;
+    const sensorIconTextures = new Map();
     const nextPositions = {};
     const nextBlinkTargets = [];
 
-    mappedDevices.forEach((dev, idx) => {
+    visibleMappedDevices.forEach((dev, idx) => {
       const id = String(dev.deviceId);
       const hasCoords = dev.x !== null && dev.x !== undefined && dev.y !== null && dev.y !== undefined && dev.z !== null && dev.z !== undefined;
       const sizeFactor =
@@ -1174,7 +1811,7 @@ export default function DigitalTwinGlbViewer({
         py = Number(dev.y);
         pz = Number(dev.z);
       } else {
-        const angle = (idx / Math.max(1, mappedDevices.length)) * Math.PI * 2;
+        const angle = (idx / Math.max(1, visibleMappedDevices.length)) * Math.PI * 2;
         const radius = maxDim * 0.14;
         px = center.x + Math.cos(angle) * radius;
         py = center.y + maxDim * 0.08;
@@ -1182,16 +1819,40 @@ export default function DigitalTwinGlbViewer({
       }
 
       const live = liveDeviceById[id];
-      const isAlert = live?.status === 'ALERT' || live?.status === 'CRITICAL' || live?.status === 'WARNING';
+      const ledProfile = getDeviceDataLedProfile(live, legendMode);
       const isSelected = String(selectedDeviceId) === id;
-      const statusColor = isSelected ? 0xf97316 : isAlert ? 0xef4444 : hasCoords ? 0x10b981 : 0xf59e0b;
+      const statusColor = ledProfile.num;
 
-      const { deviceGroup, topHeight, focusHeight, blinkMeta } = buildTiltmeterDeviceGroup({
-        scale: deviceScale,
-        statusColor,
-        isSelected,
-        labelTexture,
-      });
+      const isInstrumentNode = Boolean(live?.isInstrument || dev?.isInstrument);
+      const effectiveScale = isInstrumentNode ? deviceScale * 0.54 : deviceScale;
+      const sensorTypeStr = live?.type || dev?.sensorType || '';
+      const sensorMeta = getInstrumentTypeMeta(sensorTypeStr);
+      const sensorAccent = sensorMeta?.color || '#1d4ed8';
+      let sensorIconTex = null;
+      if (isInstrumentNode) {
+        const texKey = `${sensorMeta?.icon || 'gauge'}:${sensorAccent}:${sensorTypeStr}`;
+        if (!sensorIconTextures.has(texKey)) {
+          sensorIconTextures.set(
+            texKey,
+            createSensorIconTopTexture(sensorMeta?.icon || 'gauge', sensorAccent, sensorMeta?.label || sensorTypeStr || 'SENSOR')
+          );
+        }
+        sensorIconTex = sensorIconTextures.get(texKey);
+      }
+      const { deviceGroup, topHeight, focusHeight, blinkMeta } = isInstrumentNode
+        ? buildInstrumentSensorGroup({
+            scale: effectiveScale,
+            isSelected,
+            sensorType: sensorTypeStr,
+            accentColor: new THREE.Color(sensorAccent).getHex(),
+            iconTexture: sensorIconTex,
+          })
+        : buildTiltmeterDeviceGroup({
+            scale: effectiveScale,
+            statusColor,
+            isSelected,
+            labelTexture,
+          });
       deviceGroup.position.set(px, py, pz);
       deviceGroup.rotation.y = 0.65;
       deviceGroup.userData = { deviceId: id, topHeight, focusHeight };
@@ -1199,8 +1860,10 @@ export default function DigitalTwinGlbViewer({
       if (blinkMeta) {
         nextBlinkTargets.push({
           ...blinkMeta,
-          onColor: new THREE.Color(0x3b82f6),
-          isAlert,
+          onColor: new THREE.Color(ledProfile.hex),
+          isAlert: ledProfile.isAlert,
+          speed: ledProfile.speed,
+          shouldPulse: ledProfile.shouldPulse,
           isSelected,
           phase: idx * 0.37,
         });
@@ -1216,8 +1879,93 @@ export default function DigitalTwinGlbViewer({
     return () => {
       threeState.blinkTargets = [];
       labelTexture?.dispose?.();
+      sensorIconTextures.forEach(tex => tex?.dispose?.());
+      sensorIconTextures.clear();
     };
-  }, [mappedDevices, liveDeviceById, selectedDeviceId, loadState.status]);
+  }, [visibleMappedDevices, liveDeviceById, selectedDeviceId, loadState.status, legendMode]);
+
+  // Render toggleable 3D connectivity dots between parent devices and their pinned child sensors
+  useEffect(() => {
+    const threeState = threeRef.current;
+    const connGroup = threeState.connectionsGroup;
+    if (!connGroup) return;
+
+    const clearConnections = () => {
+      while (connGroup.children.length > 0) {
+        const child = connGroup.children.pop();
+        child.traverse(o => {
+          o.geometry?.dispose?.();
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          mats.forEach(m => m?.dispose?.());
+        });
+      }
+      threeState.connectionDotSets = [];
+    };
+
+    clearConnections();
+
+    const { pinPositions, maxDim } = threeState;
+    const baseScale = Math.max(0.55, (maxDim || 100) * 0.022);
+    const dotRadius = Math.max(0.08, baseScale * 0.048);
+    const sharedDotGeo = new THREE.SphereGeometry(dotRadius, 10, 10);
+    const nextDotSets = [];
+
+    projectDeviceTree.forEach(({ device, sensors }) => {
+      const devId = String(device.id ?? device.deviceId);
+      if (!connectionsByDevice[devId] || sensors.length === 0) return;
+
+      const placedDev = mappedEntryById[devId];
+      if (!placedDev) return;
+      const devPin = pinPositions[String(placedDev.deviceId)];
+      if (!devPin) return;
+
+      const devAnchorPos = new THREE.Vector3(devPin.x, devPin.focusY ?? devPin.y, devPin.z);
+
+      sensors.forEach((sensor, sIdx) => {
+        const placedSensor = mappedEntryById[String(sensor.id)];
+        if (!placedSensor) return;
+        const sPin = pinPositions[String(placedSensor.deviceId)];
+        if (!sPin) return;
+
+        const sensorPos = new THREE.Vector3(sPin.x, sPin.focusY ?? sPin.y, sPin.z);
+        const dist = sensorPos.distanceTo(devAnchorPos);
+        if (dist < 0.01) return;
+
+        const midPos = sensorPos.clone().add(devAnchorPos).multiplyScalar(0.5);
+        midPos.y += Math.min(Math.max(baseScale * 2.5, (maxDim || 100) * 0.032), dist * 0.14);
+        const curve = new THREE.QuadraticBezierCurve3(sensorPos, midPos, devAnchorPos);
+
+        const dotColorHex = getInstrumentTypeMeta(sensor.type)?.color || '#38bdf8';
+        const dotCount = Math.min(26, Math.max(14, Math.round(dist / Math.max(dotRadius * 14, 1))));
+        const dots = [];
+        for (let i = 1; i < dotCount; i++) {
+          const t = i / dotCount;
+          const pt = curve.getPointAt(t);
+          const dotMat = new THREE.MeshBasicMaterial({
+            color: dotColorHex,
+            transparent: true,
+            opacity: 0.85,
+          });
+          const dotMesh = new THREE.Mesh(sharedDotGeo, dotMat);
+          dotMesh.position.copy(pt);
+          connGroup.add(dotMesh);
+          dots.push(dotMesh);
+        }
+
+        nextDotSets.push({ dots, phase: sIdx * 0.8 });
+      });
+    });
+
+    if (nextDotSets.length === 0) {
+      sharedDotGeo.dispose();
+    }
+    threeState.connectionDotSets = nextDotSets;
+
+    return () => {
+      clearConnections();
+      sharedDotGeo.dispose();
+    };
+  }, [connectionsByDevice, projectDeviceTree, mappedEntryById, visibleMappedDevices, loadState.status, selectedDeviceId]);
 
   // Sync OrbitControls vs First-Person (FPS) vs Third-Person (TPS) camera placement
   useEffect(() => {
@@ -1350,16 +2098,27 @@ export default function DigitalTwinGlbViewer({
     controls.update();
   };
 
-  const handleFocusDevice = (dev) => {
+  const handleFocusDevice = (dev, { closeUp = false } = {}) => {
     const id = String(dev.deviceId);
+    const live = liveDeviceById[id];
+    const isInstrumentNode = Boolean(live?.isInstrument || dev?.isInstrument);
     setSelectedDeviceId(id);
+    if (!isInstrumentNode) {
+      setExpandedDeviceIds(prev => ({
+        ...prev,
+        [id]: true,
+      }));
+    }
+    setShowInspector(true);
     const pos = threeRef.current.pinPositions[id];
     const { controls, camera, maxDim, center, meshes, fps, tps } = threeRef.current;
     if (pos && controls && camera) {
       const sizeFactor = pos.scale || 1;
       const fy = pos.focusY ?? pos.y;
+      const baseScale = Math.max(0.55, (maxDim || 100) * 0.022);
+      const nodeScale = baseScale * sizeFactor * (isInstrumentNode ? 0.46 : 1);
       if (viewMode === 'fps') {
-        const dist = Math.max(16, maxDim * 0.075 * Math.max(0.75, sizeFactor));
+        const dist = Math.max(4, nodeScale * (closeUp ? 3.2 : 6.0));
         const sx = pos.x + dist * 0.65;
         const sz = pos.z + dist * 0.78;
         let groundY = fy - maxDim * 0.02;
@@ -1390,26 +2149,48 @@ export default function DigitalTwinGlbViewer({
           if (hits.length > 0) groundY = hits[0].point.y;
         }
         tps.avatarPos.set(pos.x, groundY, pos.z);
-        tps.followDist = Math.max(20, maxDim * 0.095 * Math.max(0.75, sizeFactor));
+        tps.followDist = Math.max(6, nodeScale * (closeUp ? 3.5 : 7.0));
         return;
       }
-      const dist = Math.max(12, maxDim * 0.11 * Math.max(0.75, sizeFactor));
+      const dist = Math.max(1.5, nodeScale * (closeUp ? 2.8 : 5.2));
       controls.target.set(pos.x, fy, pos.z);
-      camera.position.set(pos.x + dist * 0.65, fy + dist * 0.55, pos.z + dist * 0.78);
+      camera.position.set(pos.x + dist * 0.62, fy + dist * 0.58, pos.z + dist * 0.76);
       controls.update();
     }
   };
 
-  const handleAddSensorToTwin = async () => {
-    if (!addSensorId) return;
-    const found = allDevices.find(d => String(d.id) === String(addSensorId));
+  const handleStepZoom = (factor) => {
+    const { controls, camera } = threeRef.current;
+    if (!controls || !camera || viewMode !== 'orbit') return;
+    const offset = camera.position.clone().sub(controls.target);
+    const nextDist = Math.max(
+      controls.minDistance || 0.25,
+      Math.min(controls.maxDistance || 5000, offset.length() * factor)
+    );
+    offset.setLength(nextDist);
+    camera.position.copy(controls.target).add(offset);
+    controls.update();
+  };
+
+  const handleAddSensorToTwin = async (sensorId) => {
+    if (!sensorId) return;
+    const found = allDevices.find(d => String(d.id ?? d.deviceId) === String(sensorId));
     if (!found) return;
+    const resolvedId = String(found.id ?? found.deviceId);
+    if (mappedDevices.some(m => String(m.deviceId) === resolvedId)) {
+      setSelectedDeviceId(resolvedId);
+      setPinMode(true);
+      return;
+    }
     const nextList = [
       ...mappedDevices,
       {
-        deviceId: String(found.id),
-        name: found.name || String(found.id),
+        deviceId: resolvedId,
+        name: found.name || resolvedId,
         siteId: found.siteId || null,
+        isInstrument: Boolean(found.isInstrument),
+        sensorType: found.type || null,
+        associatedDeviceId: found.associatedDeviceId || null,
         meshName: null,
         x: null,
         y: null,
@@ -1418,10 +2199,9 @@ export default function DigitalTwinGlbViewer({
       },
     ];
     setMappedDevices(nextList);
-    setSelectedDeviceId(String(found.id));
+    setSelectedDeviceId(resolvedId);
     setPinMode(true);
-    setAddSensorId('');
-    await persistDevicesJsonb(nextList, `Added ${found.id} — click on the 3D model to pin its spot`);
+    await persistDevicesJsonb(nextList, `Added ${found.name || resolvedId} — click on the 3D model to pin its spot`);
   };
 
   const handleDeviceScaleChange = (deviceId, rawScale, immediate = false) => {
@@ -1480,7 +2260,7 @@ export default function DigitalTwinGlbViewer({
   };
 
   return (
-    <div className="twin-modern-ui flex flex-col h-[calc(100vh-5.5rem)] min-h-[560px] gap-3">
+    <div className="twin-modern-ui relative flex flex-col h-[calc(100vh-5.5rem)] min-h-[560px] gap-3">
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-2.5 shadow-xs shrink-0">
         <div className="flex items-center gap-3 min-w-0">
@@ -1516,181 +2296,479 @@ export default function DigitalTwinGlbViewer({
             </span>
           )}
           {savingPins && (
-            <span className="text-[11px] text-blue-600 font-semibold">Saving to PostgreSQL...</span>
+            <span className="text-[11px] text-blue-600 font-semibold">Saving…</span>
           )}
-          <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold text-[11px]">
-            {mappedDevices.length} Device{mappedDevices.length === 1 ? '' : 's'}
-          </span>
+          {loadState.status === 'loading' && (
+            <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 font-semibold text-[11px]">
+              Loading {loadState.progress > 0 ? `${loadState.progress}%` : '3D Model…'}
+            </span>
+          )}
+          {loadState.status === 'error' && (
+            <span className="px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 text-red-700 font-semibold text-[11px]">
+              {loadState.error || 'Model load error'}
+            </span>
+          )}
+          <select
+            value={selectedParam}
+            onChange={e => setSelectedParam(e.target.value)}
+            className="h-8 px-2.5 rounded-xl border border-slate-200 bg-white text-[11.5px] font-semibold text-slate-800 focus:outline-none focus:border-blue-500 cursor-pointer"
+            title="Active telemetry metric displayed on 3D sensor labels"
+          >
+            {PARAMETERS.map(p => (
+              <option key={p.key} value={p.key}>{p.label}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => setShowDataDrawer(v => !v)}
+            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border text-[11.5px] font-semibold cursor-pointer transition-colors ${
+              showDataDrawer
+                ? 'bg-blue-600 border-blue-600 text-white'
+                : 'bg-white border-slate-200 text-slate-800 hover:bg-blue-50 hover:border-blue-200'
+            }`}
+            title="Toggle Live Telemetry Graph & Table Drawer"
+          >
+            <LineChart className="w-3.5 h-3.5" />
+            <span>Graph &amp; Table</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowInspector(v => !v)}
+            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border text-[11.5px] font-semibold cursor-pointer transition-colors ${
+              showInspector
+                ? 'bg-slate-900 border-slate-900 text-white'
+                : 'bg-white border-slate-200 text-slate-800 hover:bg-blue-50 hover:border-blue-200'
+            }`}
+            title="Toggle Project Devices & Sensors"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Devices ({projectDeviceTree.length})</span>
+            {unplacedProjectCount > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                  showInspector ? 'bg-blue-500 text-white' : 'bg-blue-50 text-blue-700 border border-blue-200'
+                }`}
+              >
+                +{unplacedProjectCount}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
-      {/* Main Split Workspace: Left Panel + 3D GLB Canvas */}
+      {/* Main Split Workspace: Full-Width 3D GLB Canvas (+ Optional Inspector Drawer) */}
       <div className="flex-1 flex flex-col lg:flex-row gap-3 min-h-0">
-        {/* Left Inspector Sidebar */}
-        <aside className="w-full lg:w-[300px] shrink-0 bg-white border border-slate-200/90 rounded-xl shadow-xs flex flex-col overflow-hidden">
-          {/* Header & Site Location */}
-          <div className="px-3.5 pt-3 pb-2.5 border-b border-slate-100">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[13px] font-semibold text-slate-900 tracking-tight">
-                Scene Inspector
-              </h3>
-              <span className="text-[11px] font-medium text-slate-400">
-                {mappedDevices.length} {mappedDevices.length === 1 ? 'sensor' : 'sensors'}
-              </span>
+        {/* Left Inspector Drawer (Hidden by default on load) */}
+        {showInspector && (
+        <aside className="w-full lg:w-[316px] shrink-0 bg-white border border-slate-200/80 rounded-2xl shadow-sm flex flex-col overflow-hidden">
+          {/* Sleek Drawer Header */}
+          <div className="px-4 py-3 border-b border-slate-100 flex items-start justify-between gap-2 bg-white">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h3 className="text-[13px] font-semibold text-slate-900 tracking-tight">
+                  Devices &amp; Sensors
+                </h3>
+                <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-[10px] font-medium text-slate-600 tabular-nums">
+                  {projectDeviceTree.length}
+                </span>
+              </div>
+              <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-400 truncate">
+                <MapPin className="w-3 h-3 shrink-0" />
+                <span className="truncate">{twin?.Site?.name || twin?.location || 'No site location'}</span>
+              </div>
             </div>
-            <div className="mt-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-slate-600 truncate">
-              <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="truncate">{twin?.Site?.name || twin?.location || 'No site location'}</span>
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowInspector(false)}
+              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+              title="Close Inspector"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
 
-          {/* Controls */}
-          <div className="px-3.5 py-3 border-b border-slate-100 space-y-2.5">
-            <div>
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                Sensor
-              </label>
+          {/* Slim Quick Focus Bar (shown when placed items exist) */}
+          {visibleMappedDevices.length > 0 && (
+            <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/40 flex items-center gap-2">
               <select
                 value={selectedDeviceId}
                 onChange={e => {
                   const id = e.target.value;
                   setSelectedDeviceId(id);
-                  const found = mappedDevices.find(m => String(m.deviceId) === String(id));
+                  const found = visibleMappedDevices.find(m => String(m.deviceId) === String(id));
                   if (found) handleFocusDevice(found);
                 }}
-                className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[12px] font-medium text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 cursor-pointer"
+                className="flex-1 min-w-0 h-7.5 px-2.5 rounded-lg border border-slate-200/90 bg-white text-[11.5px] font-medium text-slate-700 focus:outline-none focus:border-blue-500 cursor-pointer"
+                title="Focus 3D camera on a placed device or sensor"
               >
-                <option value="">All sensors ({mappedDevices.length})</option>
-                {mappedDevices.map(m => (
+                <option value="">All active ({visibleMappedDevices.length})</option>
+                {visibleMappedDevices.map(m => (
                   <option key={m.deviceId} value={m.deviceId}>
-                    {m.name || m.deviceId} ({m.deviceId})
+                    {m.name || m.deviceId}
                   </option>
                 ))}
               </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                Telemetry Metric
-              </label>
-              <select
-                value={selectedParam}
-                onChange={e => setSelectedParam(e.target.value)}
-                className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[12px] font-medium text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 cursor-pointer"
-              >
-                {PARAMETERS.map(p => (
-                  <option key={p.key} value={p.key}>{p.label}</option>
-                ))}
-              </select>
-            </div>
-
-            {canEdit && (
-              <div className="pt-0.5 space-y-2">
+              {canEdit && selectedDeviceId && (
                 <button
                   type="button"
-                  disabled={!selectedDeviceId}
                   onClick={() => setPinMode(p => !p)}
-                  className={`w-full h-8 inline-flex items-center justify-center gap-1.5 px-3 rounded-lg text-[12px] font-medium transition-colors cursor-pointer disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200/80 disabled:cursor-not-allowed ${
+                  className={`h-7.5 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
                     pinMode
                       ? 'bg-orange-500 text-white hover:bg-orange-600'
-                      : 'bg-slate-900 text-white hover:bg-slate-800'
+                      : 'bg-blue-600 text-white hover:bg-blue-700'
                   }`}
-                  title={selectedDeviceId ? 'Click on the 3D terrain to place or relocate this sensor' : 'Choose a sensor above to place or relocate'}
+                  title="Click on the 3D terrain to place or relocate"
                 >
-                  <Crosshair className="w-3.5 h-3.5" />
-                  {pinMode
-                    ? 'Click terrain to place…'
-                    : activePinnedDevice?.x !== null && activePinnedDevice?.x !== undefined
-                    ? 'Relocate on 3D'
-                    : 'Pin on 3D'}
+                  <Crosshair className="w-3 h-3" />
+                  <span>{pinMode ? 'Cancel' : 'Move'}</span>
                 </button>
-
-                {unmappedCandidates.length > 0 && (
-                  <div className="flex items-center gap-1.5">
-                    <select
-                      value={addSensorId}
-                      onChange={e => setAddSensorId(e.target.value)}
-                      className="flex-1 min-w-0 h-8 px-2 rounded-lg border border-slate-200 bg-white text-[11.5px] font-medium text-slate-700 focus:outline-none focus:border-blue-500"
-                    >
-                      <option value="">Assign site sensor…</option>
-                      {unmappedCandidates.map(d => (
-                        <option key={d.id} value={d.id}>{d.name || d.id}</option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      disabled={!addSensorId}
-                      onClick={handleAddSensorToTwin}
-                      className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200/80 text-white text-[11.5px] font-medium cursor-pointer disabled:cursor-not-allowed transition-colors"
-                    >
-                      Add
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Scrollable Sensors List */}
-          <div className="flex-1 min-h-0 flex flex-col">
-            <div className="px-3.5 py-2 flex items-center justify-between border-b border-slate-100 bg-slate-50/50">
-              <span className="text-[11px] font-semibold text-slate-500 tracking-wide uppercase">
-                Placed Sensors
-              </span>
-              <span className="text-[10.5px] font-mono font-medium text-slate-500 bg-white border border-slate-200/80 rounded-md px-1.5 py-0.5">
-                {mappedDevices.length}
-              </span>
+              )}
             </div>
+          )}
 
-            {mappedDevices.length === 0 ? (
-              <div className="p-4 text-[11.5px] text-slate-400 leading-relaxed">
-                No sensors assigned yet. Use the selector above to attach a site sensor.
+          {/* Scrollable Project Devices with Collapsible Sensor Dropdowns */}
+          <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50/30">
+            {projectDeviceTree.length === 0 && standaloneSensors.length === 0 ? (
+              <div className="p-5 text-[12px] text-slate-400 text-center leading-relaxed">
+                No devices are assigned to this project/site yet.
               </div>
             ) : (
-              <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
-                {mappedDevices.map(dev => {
-                  const id = String(dev.deviceId);
-                  const isSel = String(selectedDeviceId) === id;
-                  const isPinned = dev.x !== null && dev.y !== null && dev.z !== null;
-                  const live = liveDeviceById[id];
-                  const metricStr = extractMetricDisplay(live, selectedParam);
+              <div className="p-3 space-y-2.5">
+                {projectDeviceTree.map(({ device, sensors }) => {
+                  const devId = String(device.id ?? device.deviceId);
+                  const placedDev = mappedEntryById[devId];
+                  const isDevPinned = Boolean(
+                    placedDev && placedDev.x !== null && placedDev.y !== null && placedDev.z !== null
+                  );
+                  const isDevSelected = Boolean(placedDev && String(selectedDeviceId) === String(placedDev.deviceId));
+                  const metricStr = extractMetricDisplay(device, selectedParam);
+                  const isExpanded = Boolean(expandedDeviceIds[devId]);
+                  const pinnedChildCount = sensors.filter(s => {
+                    const entry = mappedEntryById[String(s.id)];
+                    return entry && entry.x !== null && entry.y !== null && entry.z !== null;
+                  }).length;
+
                   return (
                     <div
-                      key={id}
-                      onClick={() => handleFocusDevice(dev)}
-                      title={isPinned ? `${dev.meshName || 'Terrain'} (${dev.x}, ${dev.y}, ${dev.z})` : 'Unpinned sensor'}
-                      className={`group px-3.5 py-2.5 cursor-pointer transition-colors border-l-2 ${
-                        isSel
-                          ? 'bg-blue-50/60 border-l-blue-600'
-                          : 'bg-white border-l-transparent hover:bg-slate-50/80'
+                      key={devId}
+                      className={`rounded-xl border overflow-hidden transition-all bg-white ${
+                        isDevSelected
+                          ? 'border-blue-500/80 ring-2 ring-blue-500/15 shadow-xs'
+                          : 'border-slate-200/85 hover:border-slate-300 shadow-2xs'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                              isPinned ? 'bg-emerald-500' : 'bg-amber-500'
-                            }`}
-                          />
-                          <span className="text-[12.5px] font-medium text-slate-900 truncate">
-                            {dev.name || id}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="font-mono text-[11.5px] font-semibold text-slate-800 bg-slate-100/90 px-1.5 py-0.5 rounded">
-                            {metricStr}
-                          </span>
-                          {canEdit && (
-                            <div className="flex items-center gap-0.5">
+                      {/* Clean Device Header Row */}
+                      <div
+                        onClick={() => {
+                          if (placedDev) {
+                            handleFocusDevice(placedDev);
+                          } else {
+                            setExpandedDeviceIds(prev => ({ ...prev, [devId]: !prev[devId] }));
+                          }
+                        }}
+                        className="group px-3.5 py-3 cursor-pointer hover:bg-slate-50/50 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="relative w-8 h-8 rounded-lg bg-slate-100/90 border border-slate-200/70 flex items-center justify-center text-slate-700 shrink-0">
+                              <Cpu className="w-4 h-4" />
+                              <span
+                                className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                                  isDevPinned
+                                    ? 'bg-emerald-500'
+                                    : placedDev
+                                    ? 'bg-amber-500'
+                                    : 'bg-slate-300'
+                                }`}
+                                title={isDevPinned ? 'Pinned on 3D' : placedDev ? 'Unpinned' : 'Not placed'}
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-[12.5px] font-semibold text-slate-900 leading-snug truncate">
+                                {device.name || devId}
+                              </div>
+                              <div className="text-[10.5px] text-slate-400 font-medium truncate">
+                                {device.deviceModel ? `${device.deviceModel} · ${devId}` : devId}
+                              </div>
+                            </div>
+                          </div>
+
+                          {placedDev ? (
+                            <span className="font-mono text-[11px] font-semibold text-slate-700 bg-slate-100/90 px-2 py-0.5 rounded-md tabular-nums shrink-0">
+                              {metricStr}
+                            </span>
+                          ) : (
+                            canEdit && (
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setSelectedDeviceId(id);
+                                  handleAddSensorToTwin(devId);
+                                }}
+                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold shrink-0 cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                                Place
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Sleek Action & Sensor Expand Bar */}
+                      {(sensors.length > 0 || placedDev) && (
+                        <div className="border-t border-slate-100 px-3 py-1.5 flex items-center justify-between gap-2 bg-white">
+                          {sensors.length > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedDeviceIds(prev => ({
+                                  ...prev,
+                                  [devId]: !prev[devId],
+                                }))
+                              }
+                              className="inline-flex items-center gap-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                              ) : (
+                                <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                              )}
+                              <span>Sensors ({sensors.length})</span>
+                              <span className="text-[10px] text-slate-400 tabular-nums">
+                                {pinnedChildCount}/{sensors.length}
+                              </span>
+                            </button>
+                          ) : (
+                            <span className="text-[10.5px] text-slate-400">
+                              {isDevPinned ? 'Pinned on 3D' : 'Unpinned'}
+                            </span>
+                          )}
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            {sensors.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConnectionsByDevice(prev => ({
+                                    ...prev,
+                                    [devId]: !prev[devId],
+                                  }));
+                                }}
+                                className={`inline-flex items-center gap-1 h-6 px-2 rounded-md text-[10.5px] font-medium cursor-pointer transition-colors ${
+                                  connectionsByDevice[devId]
+                                    ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                                    : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                                }`}
+                                title="Toggle 3D connectivity dots between device and sensors"
+                              >
+                                <Share2 className="w-3 h-3" />
+                                <span>Links</span>
+                              </button>
+                            )}
+                            {placedDev && canEdit && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedDeviceId(String(placedDev.deviceId));
+                                    setPinMode(true);
+                                  }}
+                                  className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-pointer transition-colors"
+                                  title={isDevPinned ? 'Relocate device on 3D' : 'Pin device on 3D'}
+                                >
+                                  <Move className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRemoveSensorFromTwin(String(placedDev.deviceId));
+                                  }}
+                                  className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer transition-colors"
+                                  title="Remove device from 3D"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                          {isExpanded && sensors.length > 0 && (
+                            <div className="divide-y divide-slate-100 border-t border-slate-100 bg-white">
+                              {sensors.map(sensor => {
+                                const sId = String(sensor.id);
+                                const placedSensor = mappedEntryById[sId];
+                                const placedId = placedSensor ? String(placedSensor.deviceId) : sId;
+                                const isSensorPinned = Boolean(
+                                  placedSensor &&
+                                    placedSensor.x !== null &&
+                                    placedSensor.y !== null &&
+                                    placedSensor.z !== null
+                                );
+                                const isSensorSelected = Boolean(
+                                  placedSensor && String(selectedDeviceId) === placedId
+                                );
+                                const sMetric = extractMetricDisplay(sensor, selectedParam);
+
+                                return (
+                                  <div
+                                    key={sId}
+                                    onClick={() => {
+                                      if (placedSensor) handleFocusDevice(placedSensor);
+                                    }}
+                                    className={`group/item px-3.5 py-2.5 transition-colors flex items-center justify-between gap-2.5 ${
+                                      placedSensor ? 'cursor-pointer' : ''
+                                    } ${
+                                      isSensorSelected
+                                        ? 'bg-blue-50/70 border-l-2 border-l-blue-600'
+                                        : 'hover:bg-slate-50/80'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <InstrumentIcon type={sensor.type} size="sm" />
+                                      <div className="min-w-0">
+                                        <div className="text-[12px] font-semibold text-slate-900 truncate">
+                                          {sId}
+                                        </div>
+                                        <div className="flex items-center gap-1.5 text-[10.5px] text-slate-500 truncate">
+                                          <span className="truncate">{sensor.type}</span>
+                                          <span className="text-slate-300">&bull;</span>
+                                          <span
+                                            className={
+                                              isSensorPinned
+                                                ? 'text-emerald-600 font-medium'
+                                                : placedSensor
+                                                ? 'text-amber-600 font-medium'
+                                                : 'text-slate-400'
+                                            }
+                                          >
+                                            {isSensorPinned ? 'Pinned' : placedSensor ? 'Unpinned' : 'Ready'}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {!placedSensor ? (
+                                      canEdit && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleAddSensorToTwin(sId);
+                                          }}
+                                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10.5px] font-semibold shrink-0 cursor-pointer"
+                                        >
+                                          <Plus className="w-3 h-3" />
+                                          Place
+                                        </button>
+                                      )
+                                    ) : (
+                                      <div className="flex items-center gap-1.5 shrink-0">
+                                        <span className="font-mono text-[11px] font-semibold text-slate-700">
+                                          {sMetric}
+                                        </span>
+                                        {canEdit && (
+                                          <div className="flex items-center gap-0.5 opacity-65 group-hover/item:opacity-100">
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                setSelectedDeviceId(placedId);
+                                                setPinMode(true);
+                                              }}
+                                              className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
+                                              title={isSensorPinned ? 'Relocate sensor on 3D' : 'Pin sensor on 3D'}
+                                            >
+                                              <Move className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleRemoveSensorFromTwin(placedId);
+                                              }}
+                                              className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                                              title="Remove sensor from 3D"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                    </div>
+                  );
+                })}
+
+                {standaloneSensors.length > 0 && standaloneSensors.map(sensor => {
+                  const sId = String(sensor.id);
+                  const placedSensor = mappedEntryById[sId];
+                  const placedId = placedSensor ? String(placedSensor.deviceId) : sId;
+                  const isSensorPinned = Boolean(
+                    placedSensor &&
+                      placedSensor.x !== null &&
+                      placedSensor.y !== null &&
+                      placedSensor.z !== null
+                  );
+                  return (
+                    <div
+                      key={sId}
+                      onClick={() => {
+                        if (placedSensor) handleFocusDevice(placedSensor);
+                      }}
+                      className="px-3 py-2.5 rounded-xl border border-slate-200/90 bg-white flex items-center justify-between gap-2 cursor-pointer hover:border-blue-300"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <InstrumentIcon type={sensor.type} size="sm" />
+                        <div className="min-w-0">
+                          <div className="text-[11.5px] font-semibold text-slate-900 truncate">
+                            {sensor.name || sId}
+                          </div>
+                          <div className="text-[10px] font-mono text-slate-500 truncate">
+                            {sensor.type} · {sId}
+                          </div>
+                        </div>
+                      </div>
+                      {!placedSensor ? (
+                        canEdit && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAddSensorToTwin(sId);
+                            }}
+                            className="inline-flex items-center gap-1 h-6.5 px-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10.5px] font-semibold shrink-0 cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                            Place
+                          </button>
+                        )
+                      ) : (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className={`text-[10px] font-mono ${isSensorPinned ? 'text-emerald-700' : 'text-amber-600'}`}>
+                            {isSensorPinned ? 'Pinned' : 'Unpinned'}
+                          </span>
+                          {canEdit && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedDeviceId(placedId);
                                   setPinMode(true);
                                 }}
-                                className="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
-                                title="Click 3D terrain to relocate"
+                                className="p-1 rounded text-slate-500 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
+                                title={isSensorPinned ? 'Relocate sensor on 3D' : 'Pin sensor on 3D'}
                               >
                                 <Move className="w-3 h-3" />
                               </button>
@@ -1698,22 +2776,17 @@ export default function DigitalTwinGlbViewer({
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  handleRemoveSensorFromTwin(id);
+                                  handleRemoveSensorFromTwin(placedId);
                                 }}
                                 className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                                title="Remove sensor"
+                                title="Remove sensor from 3D"
                               >
                                 <Trash2 className="w-3 h-3" />
                               </button>
-                            </div>
+                            </>
                           )}
                         </div>
-                      </div>
-                      <div className="mt-1 pl-3.5 text-[10.5px] font-mono text-slate-400 truncate">
-                        {isPinned
-                          ? `X ${Number(dev.x).toFixed(1)} · Y ${Number(dev.y).toFixed(1)} · Z ${Number(dev.z).toFixed(1)}`
-                          : 'Unpinned — click Relocate to place'}
-                      </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1721,36 +2794,26 @@ export default function DigitalTwinGlbViewer({
             )}
           </div>
 
-          {/* Pinned Bottom Model Status & Live Pick Readout */}
-          <div className="shrink-0 bg-slate-50/80 border-t border-slate-100 px-3.5 py-2.5 space-y-1">
+          {/* Clean Pinned Footer */}
+          <div className="shrink-0 bg-slate-50/80 border-t border-slate-100 px-3.5 py-2 space-y-0.5">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-medium text-slate-500">Model Status</span>
-              {loadState.status === 'loading' ? (
-                <span className="font-medium text-blue-600">
-                  Loading {loadState.progress > 0 ? `${loadState.progress}%` : '…'}
-                </span>
-              ) : loadState.status === 'error' ? (
-                <span className="font-medium text-red-600">Load error</span>
-              ) : (
-                <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Ready
-                </span>
-              )}
+              <span className="font-medium text-slate-500">Status</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                {loadState.status === 'loading' ? 'Loading…' : loadState.status === 'error' ? 'Error' : 'Ready'}
+              </span>
             </div>
-            {loadState.status === 'error' && (
-              <div className="text-[11px] text-red-600 leading-snug">{loadState.error}</div>
-            )}
             <div
               ref={hoverReadoutRef}
-              className="text-[10.5px] font-mono text-slate-500 break-words leading-snug"
+              className="text-[10.5px] font-mono text-slate-500 truncate"
             >
               {pickInfo
-                ? `${pickInfo.meshName} · ${pickInfo.x}, ${pickInfo.y}, ${pickInfo.z}`
-                : 'Hover 3D surface to inspect coordinates'}
+                ? `${(pickInfo.meshName || 'Terrain').replaceAll('_', ' ')} (${pickInfo.x}, ${pickInfo.y}, ${pickInfo.z})`
+                : 'Hover surface to inspect coordinates'}
             </div>
           </div>
         </aside>
+        )}
 
         {/* Main 3D GLB Viewport */}
         <div
@@ -1773,37 +2836,82 @@ export default function DigitalTwinGlbViewer({
 
           {/* Floating 3D Sensor HUD Badges */}
           {showLabels &&
-            mappedDevices.map(dev => {
+            visibleMappedDevices.map(dev => {
               const id = String(dev.deviceId);
               const live = liveDeviceById[id];
               const isSel = String(selectedDeviceId) === id;
               const isPinned = dev.x !== null && dev.y !== null && dev.z !== null;
               const metricStr = extractMetricDisplay(live, selectedParam);
+              const ledProfile = getDeviceDataLedProfile(live, legendMode);
+              const isInstrumentBadge = Boolean(live?.isInstrument || dev?.isInstrument);
+              const badgeIconType = isInstrumentBadge ? (live?.type || dev?.sensorType || 'Crackmeter') : null;
+              const compactLabel = isInstrumentBadge
+                ? normalizeLegacyInstrumentId(live?.id || id)
+                : (dev.name || id);
               return (
                 <button
                   key={id}
                   type="button"
+                  data-compact={isInstrumentBadge ? '1' : '0'}
                   ref={el => {
                     if (el) badgeRefs.current[id] = el;
                     else delete badgeRefs.current[id];
                   }}
                   onClick={() => handleFocusDevice(dev)}
                   style={{ display: 'none', position: 'absolute', top: 0, left: 0 }}
-                  className={`z-10 items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold shadow-xl backdrop-blur-md transition-colors cursor-pointer whitespace-nowrap ${
-                    isSel
-                      ? 'bg-orange-500/95 border-orange-300 text-white'
-                      : isPinned
-                      ? 'bg-slate-900/88 border-emerald-400/60 text-white hover:bg-slate-800'
-                      : 'bg-slate-900/88 border-amber-400/70 text-amber-200 hover:bg-slate-800'
+                  className={`z-10 backdrop-blur-md transition-colors cursor-pointer whitespace-nowrap border ${
+                    isInstrumentBadge
+                      ? `relative flex-col items-start px-2.5 py-1.5 rounded-xl border-white/85 shadow-xl ${
+                          isSel
+                            ? 'bg-orange-600/90 text-white'
+                            : ledProfile.isAlert
+                            ? 'bg-rose-950/90 text-white hover:bg-rose-900'
+                            : 'bg-slate-900/82 text-white hover:bg-slate-900/95'
+                        }`
+                      : `items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold shadow-xl ${
+                          isSel
+                            ? 'bg-orange-500/95 border-orange-300 text-white'
+                            : isPinned
+                            ? 'bg-slate-900/90 border-slate-600/80 text-white hover:bg-slate-800'
+                            : 'bg-slate-900/90 border-amber-400/70 text-amber-200 hover:bg-slate-800'
+                        }`
                   }`}
                 >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      isPinned ? 'bg-emerald-400' : 'bg-amber-400'
-                    } ${blinkEnabled ? 'animate-pulse' : ''}`}
-                  />
-                  <span>{dev.name || id}</span>
-                  <span className="font-mono text-sky-200">{metricStr}</span>
+                  {isInstrumentBadge ? (
+                    <>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${blinkEnabled && ledProfile.shouldPulse ? 'animate-pulse' : ''}`}
+                          style={{
+                            backgroundColor: ledProfile.hex,
+                            boxShadow: ledProfile.shouldPulse ? `0 0 6px ${ledProfile.hex}` : 'none',
+                          }}
+                        />
+                        {badgeIconType && <InstrumentIcon type={badgeIconType} size="xs" variant="badge" />}
+                        <span className="text-[11px] font-bold tracking-tight leading-none">{compactLabel}</span>
+                      </div>
+                      <div className="mt-0.5 pl-0.5 font-mono text-[10px] font-semibold text-emerald-300 leading-tight">
+                        &Delta;: {metricStr}
+                      </div>
+                      <span
+                        className={`pointer-events-none absolute left-1/2 -bottom-1.5 -translate-x-1/2 w-2.5 h-2.5 rotate-45 border-r border-b border-white/85 ${
+                          isSel ? 'bg-orange-600/90' : ledProfile.isAlert ? 'bg-rose-950/90' : 'bg-slate-900/90'
+                        }`}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${blinkEnabled && ledProfile.shouldPulse ? 'animate-pulse' : ''}`}
+                        style={{
+                          backgroundColor: ledProfile.hex,
+                          boxShadow: ledProfile.shouldPulse ? `0 0 6px ${ledProfile.hex}` : 'none',
+                        }}
+                      />
+                      <span>{compactLabel}</span>
+                      <span className="font-mono text-sky-200">{metricStr}</span>
+                    </>
+                  )}
                 </button>
               );
             })}
@@ -1952,6 +3060,30 @@ export default function DigitalTwinGlbViewer({
             </button>
             <button
               type="button"
+              onClick={() => {
+                const anyActive = Object.values(connectionsByDevice).some(Boolean);
+                if (anyActive) {
+                  setConnectionsByDevice({});
+                } else {
+                  const next = {};
+                  projectDeviceTree.forEach(({ device, sensors }) => {
+                    if (sensors.length > 0) next[String(device.id ?? device.deviceId)] = true;
+                  });
+                  setConnectionsByDevice(next);
+                }
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold shadow-md cursor-pointer transition-colors ${
+                Object.values(connectionsByDevice).some(Boolean)
+                  ? 'bg-sky-600 text-white border-sky-600 hover:bg-sky-700'
+                  : 'bg-white/95 hover:bg-white text-slate-800 border-slate-200'
+              }`}
+              title="Toggle 3D connectivity dots between devices and their sensors"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              Connections
+            </button>
+            <button
+              type="button"
               onClick={() => setShowLabels(v => !v)}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-800 border border-slate-200 text-[11px] font-bold shadow-md cursor-pointer"
               title="Toggle 3D sensor labels"
@@ -1972,6 +3104,36 @@ export default function DigitalTwinGlbViewer({
             </button>
             <button
               type="button"
+              onClick={() => setShowLegend(v => !v)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold shadow-md cursor-pointer ${
+                showLegend ? 'bg-slate-800 text-white border-slate-800' : 'bg-white/95 hover:bg-white text-slate-800 border-slate-200'
+              }`}
+              title="Toggle Deformation / Device LED Scale"
+            >
+              Scale
+            </button>
+            {viewMode === 'orbit' && (
+              <div className="inline-flex items-center rounded-xl bg-white/95 border border-slate-200 shadow-md p-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleStepZoom(0.68)}
+                  className="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  title="Zoom In"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStepZoom(1.45)}
+                  className="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  title="Zoom Out"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
               onClick={handleResetView}
               className="p-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-800 border border-slate-200 shadow-md cursor-pointer"
               title="Reset 3D camera view"
@@ -1980,128 +3142,171 @@ export default function DigitalTwinGlbViewer({
             </button>
           </div>
 
-          {/* Selected Device Live Telemetry Overlay Card */}
-          {activePinnedDevice && (
-            <div className="absolute bottom-3 right-3 z-20 w-72 rounded-2xl bg-white/96 backdrop-blur-md border border-slate-200 shadow-2xl p-3 text-xs space-y-2">
-              <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
-                <div className="min-w-0">
-                  <div className="font-extrabold text-slate-900 truncate flex items-center gap-1.5">
-                    <Cpu className="w-3.5 h-3.5 text-orange-500 shrink-0" />
-                    {activePinnedDevice.name || activePinnedDevice.deviceId}
+          {/* Deformation / LED Color Scale Card (matches Screenshot 2) */}
+          {showLegend && !showDataDrawer && (
+            <div className="absolute bottom-3 left-3 z-20 w-56 rounded-2xl bg-white/96 backdrop-blur-md border border-slate-200 shadow-xl p-3 text-xs">
+              <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-100">
+                <div>
+                  <div className="text-[11px] font-extrabold tracking-wider uppercase text-slate-800">
+                    DEVICE LIGHT SCALE
                   </div>
-                  <div className="text-[10px] font-mono text-slate-500">
-                    ID: {activePinnedDevice.deviceId}
-                    {activePinnedDevice.x !== null && ` • (${activePinnedDevice.x}, ${activePinnedDevice.y}, ${activePinnedDevice.z})`}
+                  <div className="text-[10px] font-mono uppercase text-slate-500 mt-0.5">
+                    {legendMode === 'velocity' ? 'DEFORMATION VELOCITY' : 'DISPLACEMENT (MM)'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowLegend(false)}
+                  className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                  title="Hide scale"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 rounded-lg border border-slate-200 bg-slate-50 p-0.5 my-2.5">
+                <button
+                  type="button"
+                  onClick={() => setLegendMode('velocity')}
+                  className={`py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
+                    legendMode === 'velocity' ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-white'
+                  }`}
+                >
+                  Velocity
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLegendMode('displacement')}
+                  className={`py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
+                    legendMode === 'displacement' ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-white'
+                  }`}
+                >
+                  Disp (mm)
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                {DEFORMATION_SCALE_BANDS.map(band => (
+                  <div key={band.key} className="flex items-center gap-2 text-[11px] text-slate-700 font-medium">
+                    <span
+                      className="w-3 h-3 rounded-xs shrink-0 border border-black/10"
+                      style={{ backgroundColor: band.hex }}
+                    />
+                    <span className="truncate">
+                      {legendMode === 'velocity' ? band.velLabel : band.dispLabel}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Selected Device / Sensor Live Telemetry Overlay Card */}
+          {activePinnedDevice && (
+            <div className="absolute bottom-3 right-3 z-20 w-[290px] rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-xl p-3.5 text-xs space-y-2.5">
+              <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-100">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {activeLiveRecord?.isInstrument || activePinnedDevice.isInstrument ? (
+                    <InstrumentIcon
+                      type={activeLiveRecord?.type || activePinnedDevice.sensorType || 'Crackmeter'}
+                      size="md"
+                    />
+                  ) : (
+                    <div className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200/70 flex items-center justify-center text-slate-700 shrink-0">
+                      <Cpu className="w-3.5 h-3.5" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[12.5px] text-slate-900 leading-tight truncate">
+                      {activeLiveRecord?.isInstrument || activePinnedDevice.isInstrument
+                        ? normalizeLegacyInstrumentId(activePinnedDevice.deviceId)
+                        : activePinnedDevice.name || activePinnedDevice.deviceId}
+                    </div>
+                    <div className="text-[10.5px] text-slate-400 truncate">
+                      {activeLiveRecord?.isInstrument || activePinnedDevice.isInstrument
+                        ? `${activeLiveRecord?.type || activePinnedDevice.sensorType || 'Sensor'}${activePinnedDevice.associatedDeviceId ? ` · ${activePinnedDevice.associatedDeviceId}` : ''}`
+                        : activeLiveRecord?.deviceModel || activePinnedDevice.deviceId}
+                    </div>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedDeviceId('')}
-                  className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
 
               {activeLiveRecord ? (
                 <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                    <div className="text-[10px] text-slate-500">Displacement</div>
-                    <div className="font-mono font-bold text-slate-900">
+                  <div className="px-2.5 py-1.5 rounded-xl bg-slate-50/90 border border-slate-100">
+                    <div className="text-[10px] font-medium text-slate-400">Displacement</div>
+                    <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
                       {extractMetricDisplay(activeLiveRecord, 'totalDisplacement')}
                     </div>
                   </div>
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                    <div className="text-[10px] text-slate-500">Resultant Tilt</div>
-                    <div className="font-mono font-bold text-slate-900">
+                  <div className="px-2.5 py-1.5 rounded-xl bg-slate-50/90 border border-slate-100">
+                    <div className="text-[10px] font-medium text-slate-400">Resultant Tilt</div>
+                    <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
                       {extractMetricDisplay(activeLiveRecord, 'resultantTilt')}
                     </div>
                   </div>
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                    <div className="text-[10px] text-slate-500">Tilt X / Y</div>
-                    <div className="font-mono font-bold text-slate-900">
+                  <div className="px-2.5 py-1.5 rounded-xl bg-slate-50/90 border border-slate-100">
+                    <div className="text-[10px] font-medium text-slate-400">Tilt X / Y</div>
+                    <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
                       {extractMetricDisplay(activeLiveRecord, 'xTilt')} / {extractMetricDisplay(activeLiveRecord, 'yTilt')}
                     </div>
                   </div>
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                    <div className="text-[10px] text-slate-500">Battery / Signal</div>
-                    <div className="font-mono font-bold text-slate-900">
+                  <div className="px-2.5 py-1.5 rounded-xl bg-slate-50/90 border border-slate-100">
+                    <div className="text-[10px] font-medium text-slate-400">Battery / Signal</div>
+                    <div className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
                       {formatBatteryPercentage(activeLiveRecord.batteryVoltage ?? activeLiveRecord.battery)} /{' '}
                       {formatCSQPercentage(activeLiveRecord.csq ?? activeLiveRecord.signalStrength)}
                     </div>
                   </div>
                 </div>
               ) : (
-                <div className="text-[11px] text-slate-500 py-1">
-                  Live telemetry record unavailable for this device ID.
+                <div className="text-[11px] text-slate-400 py-1">
+                  Live telemetry record unavailable.
                 </div>
               )}
 
               {canEdit && (
-                <div className="space-y-1.5 pt-1.5 border-t border-slate-100">
-                  {/* Device 3D Size Control (Smaller <-> Bigger) */}
-                  <div className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 space-y-1">
-                    <div className="flex items-center justify-between text-[10px]">
-                      <span className="font-bold text-slate-600 uppercase tracking-wide">Device Size</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono font-bold text-blue-700">{activeDeviceScale.toFixed(2)}&times;</span>
-                        {Math.abs(activeDeviceScale - 1) > 0.01 && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeviceScaleChange(activePinnedDevice.deviceId, 1, true)}
-                            className="text-[10px] font-semibold text-slate-500 hover:text-slate-800 underline cursor-pointer"
-                          >
-                            Reset
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleDeviceScaleChange(activePinnedDevice.deviceId, activeDeviceScale - 0.15, true)}
-                        className="w-6 h-6 rounded-md bg-white border border-slate-200 hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-center cursor-pointer shrink-0"
-                        title="Make device smaller"
-                      >
-                        &minus;
-                      </button>
-                      <input
-                        type="range"
-                        min="0.25"
-                        max="3.0"
-                        step="0.05"
-                        value={Math.min(3, activeDeviceScale)}
-                        onChange={e => handleDeviceScaleChange(activePinnedDevice.deviceId, e.target.value, false)}
-                        className="flex-1 accent-blue-600 cursor-pointer h-1.5"
-                        title="Adjust 3D device size"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleDeviceScaleChange(activePinnedDevice.deviceId, activeDeviceScale + 0.15, true)}
-                        className="w-6 h-6 rounded-md bg-white border border-slate-200 hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-center cursor-pointer shrink-0"
-                        title="Make device bigger"
-                      >
-                        +
-                      </button>
-                    </div>
+                <div className="space-y-2 pt-2 border-t border-slate-100">
+                  <div className="flex items-center gap-2 bg-slate-50/80 border border-slate-200/70 rounded-xl px-2.5 py-1.5">
+                    <span className="text-[10.5px] font-medium text-slate-500 shrink-0">Scale</span>
+                    <input
+                      type="range"
+                      min="0.25"
+                      max="3.0"
+                      step="0.05"
+                      value={Math.min(3, activeDeviceScale)}
+                      onChange={e => handleDeviceScaleChange(activePinnedDevice.deviceId, e.target.value, false)}
+                      className="flex-1 accent-blue-600 cursor-pointer h-1.5"
+                      title="Adjust 3D marker size"
+                    />
+                    <span className="font-mono text-[10.5px] font-semibold text-slate-700 tabular-nums w-9 text-right">
+                      {activeDeviceScale.toFixed(2)}&times;
+                    </span>
                   </div>
 
                   <div className="grid grid-cols-3 gap-1 text-[10px]">
                     {['x', 'y', 'z'].map((axis) => (
-                      <div key={axis} className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-1 py-0.5">
+                      <div key={axis} className="flex items-center justify-between bg-slate-50/80 border border-slate-200/70 rounded-lg px-1 py-0.5">
                         <button
                           type="button"
                           onClick={() => handleNudgeDevice(activePinnedDevice.deviceId, axis, -1)}
-                          className="px-1.5 py-0.5 rounded hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
+                          className="px-1.5 py-0.5 rounded hover:bg-white font-semibold text-slate-600 cursor-pointer"
                           title={`Shift ${axis.toUpperCase()} -`}
                         >
                           &minus;
                         </button>
-                        <span className="font-mono font-bold uppercase text-slate-600">{axis}</span>
+                        <span className="font-mono font-semibold uppercase text-slate-500">{axis}</span>
                         <button
                           type="button"
                           onClick={() => handleNudgeDevice(activePinnedDevice.deviceId, axis, 1)}
-                          className="px-1.5 py-0.5 rounded hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
+                          className="px-1.5 py-0.5 rounded hover:bg-white font-semibold text-slate-600 cursor-pointer"
                           title={`Shift ${axis.toUpperCase()} +`}
                         >
                           +
@@ -2109,23 +3314,44 @@ export default function DigitalTwinGlbViewer({
                       </div>
                     ))}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setPinMode(true)}
-                    className="w-full py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Crosshair className="w-3.5 h-3.5" />
-                    Click 3D Mesh to Relocate
-                  </button>
-                  <p className="text-[10px] text-slate-400 text-center">
-                    Or drag the 3D device directly across the terrain
-                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleFocusDevice(activePinnedDevice, { closeUp: true })}
+                      className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                      title="Zoom in close to inspect PCBA & enclosure"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5 text-blue-600" />
+                      Zoom In
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPinMode(true)}
+                      className="flex-1 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Crosshair className="w-3.5 h-3.5" />
+                      Relocate
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
           )}
         </div>
       </div>
+
+      {/* Bottom Live Telemetry Graph & Table Drawer (matches Screenshot 1) */}
+      <MergedSensorDataDrawer
+        open={showDataDrawer}
+        onClose={() => setShowDataDrawer(false)}
+        devices={drawerDevices}
+        sites={sites}
+        autoCheckAll={true}
+        onFocusDevice={(dev) => {
+          const found = mappedDevices.find(m => String(m.deviceId) === String(dev.id || dev.deviceId));
+          if (found) handleFocusDevice(found);
+        }}
+      />
     </div>
   );
 }

@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, Box, Check, CheckCircle2, FileBox, Search, Upload, AlertTriangle, X
+  ArrowLeft, Box, Check, CheckCircle2, FileBox, RefreshCw, Search, Upload, AlertTriangle, X
 } from 'lucide-react';
 import {
   createDigitalTwin,
   getDevices,
   getDigitalTwin,
+  getInstruments,
   getOrganizations,
   getProjects,
   getSites,
   updateDigitalTwin,
   uploadDigitalTwinGlb,
 } from '../api/apiClient';
+import { mergeDevicesAndInstruments } from '../utils/twinSensorHelper';
 import { useAuth } from '../context/AuthContext';
 
 const MAX_GLB_BYTES = 100 * 1024 * 1024; // 100 MB
@@ -69,22 +71,24 @@ export default function DigitalTwinFormPage() {
       getProjects().catch(() => ({ projects: [] })),
       getSites().catch(() => ({ sites: [] })),
       getDevices().catch(() => ({ devices: [] })),
+      getInstruments().catch(() => ({ instruments: [] })),
       isEditMode && !initialTwin
         ? getDigitalTwin(routeTwinId).catch(() => ({ digitalTwin: null }))
         : Promise.resolve({ digitalTwin: initialTwin }),
     ])
-      .then(([orgsRes, projRes, sitesRes, devRes, twinRes]) => {
+      .then(([orgsRes, projRes, sitesRes, devRes, instRes, twinRes]) => {
         if (!mounted) return;
         const orgs = Array.isArray(orgsRes?.organizations) ? orgsRes.organizations : [];
         const projs = Array.isArray(projRes?.projects) ? projRes.projects : [];
         const sites = Array.isArray(sitesRes?.sites) ? sitesRes.sites : [];
         const devs = Array.isArray(devRes?.devices) ? devRes.devices : [];
+        const insts = Array.isArray(instRes?.instruments) ? instRes.instruments : [];
         const loadedTwin = twinRes?.digitalTwin || null;
 
         setOrgsList(orgs);
         setProjectsList(projs);
         setSitesList(sites);
-        setDevicesList(devs);
+        setDevicesList(mergeDevicesAndInstruments(devs, insts));
 
         if (isEditMode && loadedTwin) {
           setEditingTwin(loadedTwin);
@@ -586,10 +590,20 @@ export default function DigitalTwinFormPage() {
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="text-[12.5px] font-semibold text-slate-900 truncate">
-                            {dev.name || dev.id}
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[12.5px] font-semibold text-slate-900 truncate">
+                              {dev.name || dev.id}
+                            </span>
+                            {dev.isInstrument && (
+                              <span className="text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                                {dev.type || 'Sensor'}
+                              </span>
+                            )}
                           </div>
-                          <div className="text-[11px] font-mono text-slate-500">{dev.id}</div>
+                          <div className="text-[11px] font-mono text-slate-500 truncate">
+                            {dev.id}
+                            {dev.associatedDeviceId ? ` · via ${dev.associatedDeviceId}` : ''}
+                          </div>
                         </div>
                         <span
                           className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border ${
@@ -613,11 +627,24 @@ export default function DigitalTwinFormPage() {
           <div className="xl:col-span-5 space-y-6">
             {/* Card 3: 3D Model (.glb) */}
             <section className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-white via-white to-sky-50/40 flex items-center justify-between gap-2">
+              <div className="px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-white via-white to-sky-50/40 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-[14.5px] font-semibold text-slate-900">
-                    3D Model File {!isEditMode && <span className="text-red-500">*</span>}
-                  </h2>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-[14.5px] font-semibold text-slate-900">
+                      3D Model File {!isEditMode && <span className="text-red-500">*</span>}
+                    </h2>
+                    {(glbFile || editingTwin?.glbUrl) && (
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 h-6.5 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-300 text-slate-700 hover:text-blue-700 text-[11px] font-semibold cursor-pointer transition-colors shadow-2xs"
+                        title="Choose a replacement .glb 3D model file"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Replace</span>
+                      </button>
+                    )}
+                  </div>
                   <p className="text-[12.5px] text-slate-600 mt-0.5">
                     Binary glTF 2.0 (<span className="font-mono">.glb</span>) up to 100 MB
                     {isEditMode ? ' — upload only if replacing the existing file.' : '.'}

@@ -3,15 +3,15 @@ const protocol = typeof window !== 'undefined' ? window.location.protocol : 'htt
 const hostname = typeof window !== 'undefined' ? (window.location.hostname || 'localhost') : 'localhost';
 const isDevLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 const port = isDevLocal ? '5001' : (typeof window !== 'undefined' && window.location.port ? window.location.port : '');
-// Local/dynamic base URL commented out for now (using deployed API)
-// export const API_BASE_URL = envApiUrl 
-//   ? (envApiUrl.endsWith('/') ? envApiUrl.slice(0, -1) : envApiUrl) 
-//   : `${protocol}//${hostname}${port ? `:${port}` : ''}/api`;
+// Connect directly to local backend + local PostgreSQL (port 5001 in local dev)
+export const API_BASE_URL = envApiUrl
+  ? (envApiUrl.endsWith('/') ? envApiUrl.slice(0, -1) : envApiUrl)
+  : `${protocol}//${hostname}${port ? `:${port}` : ''}/api`;
 
-// Use same-origin /api via Vite proxy in local dev to avoid CORS, and deployed API otherwise
-export const API_BASE_URL = isDevLocal && typeof window !== 'undefined'
-  ? `${window.location.origin}/api`
-  : 'https://tiltmeter-api.iotblitz.in/api';
+// Deployed/proxy base URL commented out for local backend + PostgreSQL development
+// export const API_BASE_URL = isDevLocal && typeof window !== 'undefined'
+//   ? `${window.location.origin}/api`
+//   : 'https://tiltmeter-api.iotblitz.in/api';
 
 export const SERVER_BASE_URL = API_BASE_URL.replace(/\/api$/, '');
 

@@ -1,4 +1,3 @@
-import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Droplet, Triangle, MoveVertical, MoveHorizontal, Gauge, AlertTriangle,
@@ -7,7 +6,7 @@ import {
   Sun, Satellite, Target, Radar, Camera, Scan, Ruler, Battery, SunDim,
   Siren, Cpu, ArrowLeft, ArrowRight, Save
 } from 'lucide-react';
-import { INSTRUMENT_TYPES } from '../context/InstrumentationContext';
+import { getInstrumentTypeMeta } from '../utils/twinSensorHelper';
 
 const ICON_MAP = {
   droplet: Droplet,
@@ -43,17 +42,31 @@ const ICON_MAP = {
   device: Cpu,
 };
 
-export function InstrumentIcon({ type, size = 'md' }) {
-  const meta = INSTRUMENT_TYPES.find(t => t.id === type);
+export function InstrumentIcon({ type, size = 'md', variant = 'light' }) {
+  const meta = getInstrumentTypeMeta(type);
   const Icon = ICON_MAP[meta?.icon || (type === 'device' ? 'device' : 'gauge')] || Gauge;
   const color = meta?.color || '#475569';
-  const boxCls = size === 'sm' ? 'w-6 h-6 rounded-md' : 'w-7 h-7 rounded-lg';
-  const iconCls = size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4';
+  const boxCls =
+    size === 'xs'
+      ? 'w-4 h-4 rounded-md'
+      : size === 'sm'
+      ? 'w-6.5 h-6.5 rounded-lg'
+      : 'w-7 h-7 rounded-full';
+  const iconCls =
+    size === 'xs'
+      ? 'w-2.5 h-2.5'
+      : size === 'sm'
+      ? 'w-3.5 h-3.5'
+      : 'w-4 h-4';
+  const customStyle =
+    variant === 'badge'
+      ? { color, backgroundColor: `${color}30`, borderColor: `${color}66` }
+      : { color, backgroundColor: `${color}12`, borderColor: `${color}2e` };
 
   return (
     <span
-      className={`${boxCls} inline-flex items-center justify-center border border-slate-200 bg-slate-50 shrink-0`}
-      style={{ color }}
+      className={`${boxCls} inline-flex items-center justify-center border shrink-0`}
+      style={customStyle}
     >
       <Icon className={iconCls} />
     </span>

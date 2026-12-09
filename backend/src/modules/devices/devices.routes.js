@@ -436,6 +436,7 @@ export async function devicesRoutes(fastify) {
         });
       }
 
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
       const {
         id, name, siteId, structureId, projectId, organizationId,
         serialNumber, status, battery, signalStrength, lifecycleStatus,
@@ -443,9 +444,18 @@ export async function devicesRoutes(fastify) {
         elevation, latitude, longitude, baselineTilt, baselineRoll, baselinePitch,
         sleep_count, wake_count, calibrate,
         category, deviceModel, protocol, communicationType, networkIdentity, monitoringSettings
-      } = req.body;
+      } = body;
 
-      const parsedSleep = sleep_count !== undefined ? parseInt(sleep_count) : 15;
+      const safeFloat = (val, fallback = null) => {
+        if (val === undefined || val === null || val === '') return fallback;
+        const n = parseFloat(val);
+        return Number.isFinite(n) ? n : fallback;
+      };
+
+      const rawSleep = sleep_count !== undefined && sleep_count !== null && sleep_count !== ''
+        ? parseInt(sleep_count, 10)
+        : 15;
+      const parsedSleep = Number.isFinite(rawSleep) ? rawSleep : 15;
       if (parsedSleep < 15) {
         return reply.status(400).send({
           statusCode: 400,
@@ -454,32 +464,70 @@ export async function devicesRoutes(fastify) {
         });
       }
 
-      const targetOrgId = req.user.role === 'ORG_ADMIN'
+      const rawWake = wake_count !== undefined && wake_count !== null && wake_count !== ''
+        ? parseInt(wake_count, 10)
+        : 30;
+      const parsedWake = Number.isFinite(rawWake) && rawWake > 0 ? rawWake : 30;
+
+      const cleanId = id && String(id).trim() !== ''
+        ? String(id).trim()
+        : `TILTIND${Date.now().toString().slice(-4)}`;
+
+      const existingDevice = await Device.findByPk(cleanId);
+      if (existingDevice) {
+        return reply.status(409).send({
+          statusCode: 409,
+          error: 'Conflict',
+          message: `Device ID "${cleanId}" already exists.`,
+        });
+      }
+
+      let targetOrgId = req.user.role === 'ORG_ADMIN'
         ? req.user.organizationId
         : (organizationId && organizationId !== '' && !isNaN(parseInt(organizationId, 10))
             ? parseInt(organizationId, 10)
             : (req.user.organizationId || null));
+      if (targetOrgId !== null) {
+        const orgExists = await Organization.findByPk(targetOrgId);
+        if (!orgExists) targetOrgId = null;
+      }
 
-      const targetProjectId = projectId && projectId !== '' && !isNaN(parseInt(projectId, 10))
+      let targetProjectId = projectId && projectId !== '' && !isNaN(parseInt(projectId, 10))
         ? parseInt(projectId, 10)
         : null;
+      if (targetProjectId !== null) {
+        const projExists = await Project.findByPk(targetProjectId);
+        if (!projExists) targetProjectId = null;
+      }
 
-      const targetSiteId = siteId && String(siteId).trim() !== ''
+      let targetSiteId = siteId && String(siteId).trim() !== ''
         ? String(siteId).trim()
         : null;
+      if (targetSiteId !== null) {
+        const siteExists = await Site.findByPk(targetSiteId);
+        if (!siteExists) targetSiteId = null;
+      }
 
-      const targetStructureId = structureId && String(structureId).trim() !== ''
+      let targetStructureId = structureId && String(structureId).trim() !== ''
         ? String(structureId).trim()
         : null;
+      if (targetStructureId !== null) {
+        const structExists = await Structure.findByPk(targetStructureId);
+        if (!structExists) targetStructureId = null;
+      }
+
+      const cleanImageUrl = body.imageUrl && typeof body.imageUrl === 'string' && body.imageUrl.startsWith('data:image/')
+        ? saveDeviceImageToDisk(cleanId, body.imageUrl)
+        : (body.imageUrl && body.imageUrl !== 'null' && body.imageUrl !== 'undefined' ? body.imageUrl : null);
 
       const device = await Device.create({
-        id: id || `TILTIND${Date.now().toString().slice(-4)}`,
-        name: name || `Tilt Meter ${id}`,
+        id: cleanId,
+        name: (name && String(name).trim()) || `Tilt Meter ${cleanId}`,
         siteId: targetSiteId,
         structureId: targetStructureId,
         projectId: targetProjectId,
         organizationId: targetOrgId,
-        serialNumber: serialNumber || `SN-98210-${Date.now().toString().slice(-4)}`,
+        serialNumber: (serialNumber && String(serialNumber).trim()) || `SN-98210-${Date.now().toString().slice(-4)}`,
         status: status || 'ONLINE',
         battery: battery || '100%',
         signalStrength: signalStrength || '-60 dBm',
@@ -489,23 +537,23 @@ export async function devicesRoutes(fastify) {
         structureType: structureType || 'Mountain Slope',
         floorPierTower: floorPierTower || 'Section-01',
         installationPoint: installationPoint || 'Point-A',
-        elevation: elevation !== undefined && elevation !== '' ? parseFloat(elevation) : 18.6,
-        latitude: latitude !== undefined && latitude !== '' && latitude !== null ? parseFloat(latitude) : null,
-        longitude: longitude !== undefined && longitude !== '' && longitude !== null ? parseFloat(longitude) : null,
-        baselineTilt: baselineTilt !== undefined ? parseFloat(baselineTilt) : 0.15,
-        baselineRoll: baselineRoll !== undefined ? parseFloat(baselineRoll) : 0.05,
-        baselinePitch: baselinePitch !== undefined ? parseFloat(baselinePitch) : 0.02,
+        elevation: safeFloat(elevation, 18.6),
+        latitude: safeFloat(latitude, null),
+        longitude: safeFloat(longitude, null),
+        baselineTilt: safeFloat(baselineTilt, 0.15),
+        baselineRoll: safeFloat(baselineRoll, 0.05),
+        baselinePitch: safeFloat(baselinePitch, 0.02),
         sleep_count: parsedSleep,
-        wake_count: wake_count !== undefined ? parseInt(wake_count) : 30,
+        wake_count: parsedWake,
         calibrate: calibrate !== undefined ? Boolean(calibrate) : false,
         category: category || 'Standalone device',
         deviceModel: deviceModel || 'InclinoX',
         communicationType: protocol || communicationType || 'LoRaWAN',
-        networkIdentity: networkIdentity !== undefined ? String(networkIdentity).trim() : null,
+        networkIdentity: networkIdentity !== undefined && networkIdentity !== null && String(networkIdentity).trim() !== ''
+          ? String(networkIdentity).trim()
+          : null,
         monitoringSettings: monitoringSettings && typeof monitoringSettings === 'object' ? monitoringSettings : null,
-        imageUrl: req.body.imageUrl && typeof req.body.imageUrl === 'string' && req.body.imageUrl.startsWith('data:image/')
-          ? saveDeviceImageToDisk(id || `TILTIND${Date.now().toString().slice(-4)}`, req.body.imageUrl)
-          : (req.body.imageUrl && req.body.imageUrl !== 'null' && req.body.imageUrl !== 'undefined' ? req.body.imageUrl : null),
+        imageUrl: cleanImageUrl,
       });
 
       const loadedDevice = await Device.findByPk(device.id, {
@@ -515,7 +563,9 @@ export async function devicesRoutes(fastify) {
       invalidateDevicesCache();
       return reply.status(201).send({ statusCode: 201, message: 'Device registered successfully', device: loadedDevice || device });
     } catch (err) {
-      return reply.status(400).send({ statusCode: 400, error: 'Bad Request', message: err.message });
+      const detailMsg = err?.errors?.[0]?.message || err?.parent?.detail || err?.message || 'Bad Request';
+      console.error('[POST /api/devices Error]:', detailMsg);
+      return reply.status(400).send({ statusCode: 400, error: 'Bad Request', message: detailMsg });
     }
   });
 

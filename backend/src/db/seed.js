@@ -1,12 +1,65 @@
 import bcrypt from 'bcryptjs';
+import { pathToFileURL } from 'node:url';
 import { sequelize } from '../config/sequelize.js';
-import { User } from '../models/index.js';
+import {
+  Partner,
+  Plan,
+  Subscription,
+  Organization,
+  Project,
+  Site,
+  Structure,
+  Device,
+  User,
+  TelemetryRecord,
+  Alarm,
+  Event,
+  AlertRule,
+  NotificationGroup,
+  Incident,
+  MaintenanceRecord,
+  DigitalTwin,
+  Instrument,
+  DataloggerChannel,
+  InstrumentCalibration,
+  InstrumentInstallation,
+  CommissioningChecklist,
+} from '../models/index.js';
+
+// All 22 PostgreSQL tables managed by the platform
+export const EXPECTED_TABLES = [
+  Partner.getTableName(),
+  Plan.getTableName(),
+  Subscription.getTableName(),
+  Organization.getTableName(),
+  Project.getTableName(),
+  Site.getTableName(),
+  Structure.getTableName(),
+  Device.getTableName(),
+  User.getTableName(),
+  TelemetryRecord.getTableName(),
+  Alarm.getTableName(),
+  Event.getTableName(),
+  AlertRule.getTableName(),
+  NotificationGroup.getTableName(),
+  Incident.getTableName(),
+  MaintenanceRecord.getTableName(),
+  DigitalTwin.getTableName(),
+  Instrument.getTableName(),
+  DataloggerChannel.getTableName(),
+  InstrumentCalibration.getTableName(),
+  InstrumentInstallation.getTableName(),
+  CommissioningChecklist.getTableName(),
+];
 
 export async function seedDatabase() {
-  console.log('🔄 Checking database initial state...');
+  console.log(`🔄 Checking database initial state across ${EXPECTED_TABLES.length} tables...`);
 
   try {
-    // Column safety migrations (runs once if not present)
+    // Ensure all 22 Sequelize models exist as PostgreSQL tables
+    await sequelize.sync();
+
+    // Column & index safety migrations (idempotent across all 22 tables)
     const addColumnQueries = [
       'ALTER TABLE users ADD COLUMN IF NOT EXISTS "partnerId" INTEGER;',
       'ALTER TABLE users ADD COLUMN IF NOT EXISTS "organizationId" INTEGER;',
@@ -17,6 +70,7 @@ export async function seedDatabase() {
       'ALTER TABLE users ADD COLUMN IF NOT EXISTS "allowedDeviceIds" JSON DEFAULT \'[]\';',
       'ALTER TABLE users ADD COLUMN IF NOT EXISTS "fullName" VARCHAR(255);',
       'ALTER TABLE users ADD COLUMN IF NOT EXISTS "status" VARCHAR(255) DEFAULT \'ACTIVE\';',
+
       'ALTER TABLE organizations ADD COLUMN IF NOT EXISTS "logoUrl" TEXT;',
       'ALTER TABLE devices ADD COLUMN IF NOT EXISTS "imageUrl" TEXT;',
       'ALTER TABLE devices ADD COLUMN IF NOT EXISTS "sleep_count" INTEGER DEFAULT 10;',
@@ -105,6 +159,74 @@ export async function seedDatabase() {
       // Polygon boundary columns for structures
       'ALTER TABLE structures ADD COLUMN IF NOT EXISTS "polygon" JSONB DEFAULT \'[]\'::jsonb;',
       'ALTER TABLE structures ADD COLUMN IF NOT EXISTS "polygonColor" VARCHAR(32) DEFAULT \'#7c3aed\';',
+
+      // Digital Twins table (digital_twins)
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "user_id" INTEGER;',
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "organizationId" INTEGER;',
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "projectId" INTEGER;',
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "siteId" VARCHAR(255);',
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "location" VARCHAR(255);',
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "glbUrl" TEXT;',
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "glbFileName" VARCHAR(255);',
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "glbFileSize" INTEGER;',
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "devices" JSONB NOT NULL DEFAULT \'[]\'::jsonb;',
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "description" TEXT;',
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "status" VARCHAR(255) DEFAULT \'ACTIVE\';',
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "created_at" TIMESTAMPTZ NOT NULL DEFAULT NOW();',
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "updated_at" TIMESTAMPTZ NOT NULL DEFAULT NOW();',
+      'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "deleted_at" TIMESTAMPTZ;',
+
+      // Instrumentation Module tables (instruments, datalogger_channels, instrument_calibrations, instrument_installations, commissioning_checklists)
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "organizationId" INTEGER;',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "projectId" INTEGER;',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "siteId" VARCHAR(64);',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "instrumentType" VARCHAR(80) NOT NULL DEFAULT \'Piezometer\';',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "serialNumber" VARCHAR(120);',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "manufacturer" VARCHAR(120);',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "associatedDeviceId" VARCHAR(64);',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "latitude" DOUBLE PRECISION;',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "longitude" DOUBLE PRECISION;',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "thresholds" JSONB NOT NULL DEFAULT \'{}\'::jsonb;',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "status" VARCHAR(32) NOT NULL DEFAULT \'REGISTERED\';',
+      'CREATE INDEX IF NOT EXISTS instruments_organization_id ON instruments ("organizationId");',
+      'CREATE INDEX IF NOT EXISTS instruments_site_id ON instruments ("siteId");',
+      'CREATE INDEX IF NOT EXISTS instruments_associated_device_id ON instruments ("associatedDeviceId");',
+
+      'ALTER TABLE datalogger_channels ADD COLUMN IF NOT EXISTS "dataloggerDeviceId" VARCHAR(64) NOT NULL DEFAULT \'\';',
+      'ALTER TABLE datalogger_channels ADD COLUMN IF NOT EXISTS "channelCode" VARCHAR(32) NOT NULL DEFAULT \'\';',
+      'ALTER TABLE datalogger_channels ADD COLUMN IF NOT EXISTS "interfaceType" VARCHAR(64) DEFAULT NULL;',
+      'ALTER TABLE datalogger_channels ALTER COLUMN "interfaceType" DROP NOT NULL;',
+      'ALTER TABLE datalogger_channels ADD COLUMN IF NOT EXISTS "instrumentId" VARCHAR(64);',
+      'CREATE UNIQUE INDEX IF NOT EXISTS datalogger_channels_datalogger_device_id_channel_code ON datalogger_channels ("dataloggerDeviceId", "channelCode");',
+
+      'ALTER TABLE instrument_calibrations ADD COLUMN IF NOT EXISTS "instrumentId" VARCHAR(64);',
+      'ALTER TABLE instrument_calibrations ADD COLUMN IF NOT EXISTS "rawUnit" VARCHAR(32) NOT NULL DEFAULT \'Hz\';',
+      'ALTER TABLE instrument_calibrations ADD COLUMN IF NOT EXISTS "engineeringUnit" VARCHAR(32) NOT NULL DEFAULT \'kPa\';',
+      'ALTER TABLE instrument_calibrations ADD COLUMN IF NOT EXISTS "method" VARCHAR(64) NOT NULL DEFAULT \'Manufacturer formula\';',
+      'ALTER TABLE instrument_calibrations ADD COLUMN IF NOT EXISTS "zeroReading" VARCHAR(64) NOT NULL DEFAULT \'0.0\';',
+      'ALTER TABLE instrument_calibrations ADD COLUMN IF NOT EXISTS "coefficients" TEXT DEFAULT \'\';',
+      'ALTER TABLE instrument_calibrations ADD COLUMN IF NOT EXISTS "tempCorrection" VARCHAR(64) NOT NULL DEFAULT \'Disabled\';',
+      'ALTER TABLE instrument_calibrations ADD COLUMN IF NOT EXISTS "calibrationDate" VARCHAR(32);',
+      'ALTER TABLE instrument_calibrations ADD COLUMN IF NOT EXISTS "calibratedBy" VARCHAR(120);',
+
+      'ALTER TABLE instrument_installations ADD COLUMN IF NOT EXISTS "instrumentId" VARCHAR(64);',
+      'ALTER TABLE instrument_installations ADD COLUMN IF NOT EXISTS "siteZone" VARCHAR(120);',
+      'ALTER TABLE instrument_installations ADD COLUMN IF NOT EXISTS "chainage" VARCHAR(64);',
+      'ALTER TABLE instrument_installations ADD COLUMN IF NOT EXISTS "depthM" VARCHAR(32);',
+      'ALTER TABLE instrument_installations ADD COLUMN IF NOT EXISTS "latitude" DOUBLE PRECISION;',
+      'ALTER TABLE instrument_installations ADD COLUMN IF NOT EXISTS "longitude" DOUBLE PRECISION;',
+      'ALTER TABLE instrument_installations ADD COLUMN IF NOT EXISTS "elevationM" VARCHAR(32);',
+      'ALTER TABLE instrument_installations ADD COLUMN IF NOT EXISTS "installationDate" VARCHAR(32);',
+      'ALTER TABLE instrument_installations ADD COLUMN IF NOT EXISTS "photoUrls" JSONB NOT NULL DEFAULT \'[]\'::jsonb;',
+
+      'ALTER TABLE commissioning_checklists ADD COLUMN IF NOT EXISTS "instrumentId" VARCHAR(64);',
+      'ALTER TABLE commissioning_checklists ADD COLUMN IF NOT EXISTS "checkKey" VARCHAR(64) NOT NULL DEFAULT \'\';',
+      'ALTER TABLE commissioning_checklists ADD COLUMN IF NOT EXISTS "label" VARCHAR(160) NOT NULL DEFAULT \'\';',
+      'ALTER TABLE commissioning_checklists ADD COLUMN IF NOT EXISTS "sampleResult" VARCHAR(255);',
+      'ALTER TABLE commissioning_checklists ADD COLUMN IF NOT EXISTS "confirmed" BOOLEAN NOT NULL DEFAULT false;',
+      'ALTER TABLE commissioning_checklists ADD COLUMN IF NOT EXISTS "confirmedBy" VARCHAR(120);',
+      'ALTER TABLE commissioning_checklists ADD COLUMN IF NOT EXISTS "confirmedAt" TIMESTAMPTZ;',
+      'CREATE UNIQUE INDEX IF NOT EXISTS commissioning_checklists_instrument_id_check_key ON commissioning_checklists ("instrumentId", "checkKey");',
     ];
 
     for (const q of addColumnQueries) {
@@ -118,7 +240,7 @@ export async function seedDatabase() {
     // Clean up any legacy emails from database
     try {
       await sequelize.query(`UPDATE users SET email = 'superadmin@techavo.in' WHERE email = 'superadmin@tiltmeter.io';`);
-    } catch (_) {}
+    } catch (_) { }
 
     // Ensure root Super Administrator exists only if no users are registered
     const userCount = await User.count();
@@ -138,8 +260,31 @@ export async function seedDatabase() {
       console.log('🔑 Created initial Super Administrator account: superadmin / superadmin123');
     }
 
-    console.log('✅ PostgreSQL Schema initialized cleanly without seed/simulator data.');
+    const [tableRows] = await sequelize.query(
+      `SELECT tablename FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename;`
+    );
+    const presentTables = new Set((tableRows || []).map((r) => r.tablename));
+    const missingTables = EXPECTED_TABLES.filter((t) => !presentTables.has(t));
+
+    if (missingTables.length > 0) {
+      console.warn(`⚠️ Missing PostgreSQL tables (${missingTables.length}): ${missingTables.join(', ')}`);
+    } else {
+      console.log(`✅ All ${EXPECTED_TABLES.length} PostgreSQL tables verified cleanly without dummy seed/simulator data.`);
+    }
   } catch (err) {
     console.error('❌ Error during schema initialization:', err.message);
+  }
+}
+
+// Allow running directly via `npm run seed`
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await sequelize.authenticate();
+    await seedDatabase();
+  } catch (err) {
+    console.error('❌ Failed to run seed script:', err.message);
+    process.exitCode = 1;
+  } finally {
+    await sequelize.close().catch(() => { });
   }
 }

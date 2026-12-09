@@ -11,25 +11,31 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset()] })
   ],
   server: {
-    proxy: {
-      '/api/digital-twins': {
-        target: 'http://localhost:5001',
-        changeOrigin: true,
-      },
-      '/uploads/digital_twins': {
-        target: 'http://localhost:5001',
-        changeOrigin: true,
-      },
-      '/api': {
-        target: 'http://0.0.0.0:5001',
-        changeOrigin: true,
-        ws: true,
-      },
-      '/uploads': {
-        target: 'http://0.0.0.0:5001',
-        changeOrigin: true,
-      },
-    },
+    // Proxy commented out — frontend connects directly to local backend (http://localhost:5001) with local PostgreSQL
+    // proxy: {
+    //   '/api/digital-twins': {
+    //     target: 'http://localhost:5001',
+    //     changeOrigin: true,
+    //   },
+    //   '/uploads/digital_twins': {
+    //     target: 'http://localhost:5001',
+    //     changeOrigin: true,
+    //   },
+    //   '/api': {
+    //     target: 'https://tiltmeter-api.iotblitz.in',
+    //     changeOrigin: true,
+    //     secure: true,
+    //     ws: true,
+    //     headers: {
+    //       Origin: 'https://inclinox.iotblitz.in',
+    //     },
+    //   },
+    //   '/uploads': {
+    //     target: 'https://tiltmeter-api.iotblitz.in',
+    //     changeOrigin: true,
+    //     secure: true,
+    //   },
+    // },
   },
 })
 

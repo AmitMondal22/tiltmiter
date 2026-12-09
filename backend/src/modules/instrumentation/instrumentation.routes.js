@@ -1,3 +1,4 @@
+import { Op } from 'sequelize';
 import {
   Instrument,
   DataloggerChannel,
@@ -86,7 +87,20 @@ export async function instrumentationRoutes(fastify) {
     try {
       const where = {};
       if (req.user?.role && req.user.role !== 'SUPER_ADMIN' && req.user.organizationId) {
-        where.organizationId = req.user.organizationId;
+        const orgDevices = await Device.findAll({
+          where: { organizationId: req.user.organizationId },
+          attributes: ['deviceId'],
+          raw: true,
+        });
+        const orgDeviceIds = orgDevices.map((d) => d.deviceId).filter(Boolean);
+        if (orgDeviceIds.length > 0) {
+          where[Op.or] = [
+            { organizationId: req.user.organizationId },
+            { associatedDeviceId: { [Op.in]: orgDeviceIds } },
+          ];
+        } else {
+          where.organizationId = req.user.organizationId;
+        }
       }
       if (req.query?.siteId) {
         where.siteId = req.query.siteId;

@@ -6,8 +6,9 @@ import {
 } from 'lucide-react';
 import {
   getDigitalTwins, deleteDigitalTwin,
-  getOrganizations, getProjects, getSites, getDevices
+  getOrganizations, getProjects, getSites, getDevices, getInstruments
 } from '../api/apiClient';
+import { mergeDevicesAndInstruments } from '../utils/twinSensorHelper';
 import { useAuth } from '../context/AuthContext';
 import DigitalTwinGlbViewer from '../components/DigitalTwinGlbViewer';
 
@@ -32,6 +33,7 @@ export default function DigitalTwinPage() {
   const [projectsList, setProjectsList] = useState([]);
   const [sitesList, setSitesList] = useState([]);
   const [devicesList, setDevicesList] = useState([]);
+  const [instrumentsList, setInstrumentsList] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -62,14 +64,16 @@ export default function DigitalTwinPage() {
       getProjects().catch(() => ({ projects: [] })),
       getSites().catch(() => ({ sites: [] })),
       getDevices().catch(() => ({ devices: [] })),
+      getInstruments().catch(() => ({ instruments: [] })),
     ])
-      .then(([twinsRes, orgsRes, projRes, sitesRes, devRes]) => {
+      .then(([twinsRes, orgsRes, projRes, sitesRes, devRes, instRes]) => {
         if (!mounted) return;
         setTwins(Array.isArray(twinsRes?.digitalTwins) ? twinsRes.digitalTwins : []);
         setOrgsList(Array.isArray(orgsRes?.organizations) ? orgsRes.organizations : []);
         setProjectsList(Array.isArray(projRes?.projects) ? projRes.projects : []);
         setSitesList(Array.isArray(sitesRes?.sites) ? sitesRes.sites : []);
         setDevicesList(Array.isArray(devRes?.devices) ? devRes.devices : []);
+        setInstrumentsList(Array.isArray(instRes?.instruments) ? instRes.instruments : []);
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -105,13 +109,41 @@ export default function DigitalTwinPage() {
     );
   }, [twins, searchQuery]);
 
+  const combinedSensorsList = useMemo(
+    () => mergeDevicesAndInstruments(devicesList, instrumentsList),
+    [devicesList, instrumentsList]
+  );
+
+  const viewingTwinId = viewingTwin?.id ?? null;
+
+  useEffect(() => {
+    if (!viewingTwinId) return undefined;
+    let active = true;
+    const poll = () => {
+      Promise.all([
+        getDevices().catch(() => null),
+        getInstruments().catch(() => null),
+      ]).then(([devRes, instRes]) => {
+        if (!active) return;
+        if (Array.isArray(devRes?.devices)) setDevicesList(devRes.devices);
+        if (Array.isArray(instRes?.instruments)) setInstrumentsList(instRes.instruments);
+      });
+    };
+    const timer = setInterval(poll, 5000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [viewingTwinId]);
+
   // If 3D GLB Viewer is open, render full viewer workspace
   if (viewingTwin) {
     return (
       <DigitalTwinGlbViewer
         key={`${viewingTwin.id}:${viewingTwin.glbUrl || ''}`}
         twin={viewingTwin}
-        allDevices={devicesList}
+        allDevices={combinedSensorsList}
+        sites={sitesList}
         canEdit={canManage}
         onBack={() => setViewingTwin(null)}
         onTwinUpdated={(updated) => {

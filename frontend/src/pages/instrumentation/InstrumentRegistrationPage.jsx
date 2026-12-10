@@ -53,6 +53,15 @@ export default function InstrumentRegistrationPage() {
     associatedDevice: '',
   });
   const [savingEdit, setSavingEdit] = useState(false);
+  const PAGE_SIZE = 5;
+  const [currentPage, setCurrentPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(instruments.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedInstruments = instruments.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -174,108 +183,147 @@ export default function InstrumentRegistrationPage() {
         </div>
       )}
 
-      {/* Card 1: Instrument Registration Form */}
-      <form onSubmit={handleSubmit} className={`${cardCls} space-y-4`}>
-        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-          INSTRUMENT REGISTRATION
-        </div>
+      {/* Top Row: Registration Form (Left) + Instrument Icon Master (Right) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+        {/* Left: Instrument Registration Form */}
+        <form onSubmit={handleSubmit} className={`${cardCls} xl:col-span-7 flex flex-col justify-between space-y-4`}>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-700/70">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                INSTRUMENT REGISTRATION
+              </div>
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-100 dark:border-blue-800/60">
+                Step 1 of 5
+              </span>
+            </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Instrument type</label>
-            <select
-              value={form.type}
-              onChange={e => setForm(p => ({ ...p, type: e.target.value }))}
-              className={inputCls}
-            >
-              {INSTRUMENT_TYPES.map(t => (
-                <option key={t.id} value={t.id}>{t.label}</option>
-              ))}
-            </select>
-          </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="space-y-1 sm:col-span-2">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">Instrument type</label>
+                <div className="flex items-center gap-2">
+                  <InstrumentIcon type={form.type} />
+                  <select
+                    value={form.type}
+                    onChange={e => setForm(p => ({ ...p, type: e.target.value }))}
+                    className={inputCls}
+                  >
+                    {INSTRUMENT_TYPES.map(t => (
+                      <option key={t.id} value={t.id}>{t.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Map icon</label>
-            <div className="h-9 flex items-center gap-2.5">
-              <InstrumentIcon type={form.type} />
-              <span className="text-xs font-medium text-slate-700">{form.type}</span>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">Instrument ID *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. PZ-002"
+                  value={form.id}
+                  onChange={e => setForm(p => ({ ...p, id: e.target.value }))}
+                  className={inputCls}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">Serial number</label>
+                <input
+                  type="text"
+                  placeholder="e.g. SN-PZ-2026-002"
+                  value={form.serialNumber}
+                  onChange={e => setForm(p => ({ ...p, serialNumber: e.target.value }))}
+                  className={inputCls}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">Manufacturer</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Geokon / IoTBlitz"
+                  value={form.manufacturer}
+                  onChange={e => setForm(p => ({ ...p, manufacturer: e.target.value }))}
+                  className={inputCls}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">Associated datalogger *</label>
+                <select
+                  required
+                  value={form.associatedDevice}
+                  onChange={e => setForm(p => ({ ...p, associatedDevice: e.target.value }))}
+                  className={inputCls}
+                >
+                  {availableDevices.length === 0 ? (
+                    <option value="">No dataloggers registered</option>
+                  ) : (
+                    availableDevices.map(d => (
+                      <option key={d} value={d}>{d}</option>
+                    ))
+                  )}
+                </select>
+              </div>
             </div>
           </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Instrument ID *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. PZ-002"
-              value={form.id}
-              onChange={e => setForm(p => ({ ...p, id: e.target.value }))}
-              className={inputCls}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Serial number</label>
-            <input
-              type="text"
-              placeholder="e.g. SN-PZ-2026-002"
-              value={form.serialNumber}
-              onChange={e => setForm(p => ({ ...p, serialNumber: e.target.value }))}
-              className={inputCls}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Manufacturer</label>
-            <input
-              type="text"
-              placeholder="e.g. Geokon / IoTBlitz"
-              value={form.manufacturer}
-              onChange={e => setForm(p => ({ ...p, manufacturer: e.target.value }))}
-              className={inputCls}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Associated datalogger *</label>
-            <select
-              required
-              value={form.associatedDevice}
-              onChange={e => setForm(p => ({ ...p, associatedDevice: e.target.value }))}
-              className={inputCls}
+          <div className="flex justify-end pt-1">
+            <button
+              type="submit"
+              disabled={availableDevices.length === 0}
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer shadow-xs disabled:opacity-50"
             >
-              {availableDevices.length === 0 ? (
-                <option value="">No dataloggers registered</option>
-              ) : (
-                availableDevices.map(d => (
-                  <option key={d} value={d}>{d}</option>
-                ))
-              )}
-            </select>
+              Register instrument
+            </button>
+          </div>
+        </form>
+
+        {/* Right: Instrument Icon Master */}
+        <div className={`${cardCls} xl:col-span-5 flex flex-col space-y-3`}>
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-700/70 shrink-0">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+              INSTRUMENT ICON MASTER
+            </div>
+            <span className="text-[11px] text-slate-400 dark:text-slate-500">
+              {INSTRUMENT_TYPES.length} types · click to select
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[250px] overflow-y-auto pr-1">
+            {INSTRUMENT_TYPES.map(t => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setForm(p => ({ ...p, type: t.id }))}
+                className={`flex items-center gap-2 p-2 rounded-xl border text-left text-[11px] transition-all cursor-pointer ${
+                  form.type === t.id
+                    ? 'bg-blue-50/90 dark:bg-blue-950/60 border-blue-300 dark:border-blue-700 text-blue-900 dark:text-blue-200 font-semibold shadow-2xs'
+                    : 'border-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/40 hover:border-slate-200/80 dark:hover:border-slate-700'
+                }`}
+              >
+                <InstrumentIcon type={t.id} size="sm" />
+                <span className="truncate">{t.label}</span>
+              </button>
+            ))}
           </div>
         </div>
+      </div>
 
-        <div className="flex justify-end pt-1">
-          <button
-            type="submit"
-            disabled={availableDevices.length === 0}
-            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer shadow-xs disabled:opacity-50"
-          >
-            Register instrument
-          </button>
-        </div>
-      </form>
-
-      {/* Card 2: Instrument Register Table */}
+      {/* Full-Width Bottom Card: Instrument Register Table */}
       <div className={`${cardCls} space-y-3`}>
-        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-          INSTRUMENT REGISTER · CURRENT SITE
+        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-700/70">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+            INSTRUMENT REGISTER · CURRENT SITE
+          </div>
+          <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+            {instruments.length} total
+          </span>
         </div>
 
-        <div className="overflow-x-auto border border-slate-200 rounded-lg">
+        <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-lg">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <th className="py-2.5 px-3">INSTRUMENT</th>
                 <th className="py-2.5 px-3">TYPE</th>
                 <th className="py-2.5 px-3">DEVICE</th>
@@ -283,45 +331,45 @@ export default function InstrumentRegistrationPage() {
                 <th className="py-2.5 px-3 text-right">ACTION</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-700/70">
               {instruments.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-6 text-center text-slate-400">
+                  <td colSpan={5} className="py-6 text-center text-slate-400 dark:text-slate-500">
                     No instruments registered yet.
                   </td>
                 </tr>
               ) : (
-                instruments.map(inst => (
-                <tr key={inst.id} className="hover:bg-slate-50/70">
-                  <td className="py-2.5 px-3 font-semibold text-slate-800">
+                paginatedInstruments.map(inst => (
+                <tr key={inst.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/30">
+                  <td className="py-2.5 px-3 font-semibold text-slate-800 dark:text-slate-100">
                     <div className="flex items-center gap-2">
                       <InstrumentIcon type={inst.type} size="sm" />
                       <span>{inst.id}</span>
                     </div>
                   </td>
-                  <td className="py-2.5 px-3 text-slate-600">
+                  <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
                     <div className="flex items-center gap-2">
                       <InstrumentIcon type={inst.type} size="sm" />
                       <span>{inst.type}</span>
                     </div>
                   </td>
-                  <td className="py-2.5 px-3 text-slate-600">
+                  <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
                     {inst.associatedDevice && inst.associatedDevice !== 'Not assigned' && inst.associatedDevice !== 'Unassigned' ? (
                       <div className="flex items-center gap-2">
                         <InstrumentIcon type={inst.associatedDevice === inst.id ? inst.type : 'device'} size="sm" />
                         <span>{inst.associatedDevice}</span>
                       </div>
                     ) : (
-                      <span className="text-slate-400">Unassigned</span>
+                      <span className="text-slate-400 dark:text-slate-500">Unassigned</span>
                     )}
                   </td>
                   <td className="py-2.5 px-3">
                     <button
                       type="button"
                       onClick={() => openThresholdModal(inst)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer"
                     >
-                      <Sliders className="w-3 h-3 text-slate-500" />
+                      <Sliders className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                       <span>Configure</span>
                     </button>
                   </td>
@@ -330,7 +378,7 @@ export default function InstrumentRegistrationPage() {
                       <button
                         type="button"
                         onClick={() => openEditModal(inst)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-300 text-slate-700 hover:text-blue-700 text-[11px] font-semibold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 hover:border-blue-300 text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-300 text-[11px] font-semibold cursor-pointer"
                         title="Edit instrument"
                       >
                         <Pencil className="w-3 h-3" />
@@ -345,7 +393,7 @@ export default function InstrumentRegistrationPage() {
                           }
                           navigate('/instrumentation/channel-mapping');
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 text-[11px] font-semibold cursor-pointer"
                         title={
                           inst.associatedDevice && inst.associatedDevice !== 'Unassigned'
                             ? `Open Channel Mapping for ${inst.associatedDevice}`
@@ -358,7 +406,7 @@ export default function InstrumentRegistrationPage() {
                       <button
                         type="button"
                         onClick={() => handleDeleteInstrument(inst)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-semibold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-700 dark:text-red-300 text-[11px] font-semibold cursor-pointer"
                         title="Delete instrument"
                       >
                         <Trash2 className="w-3 h-3" />
@@ -372,30 +420,46 @@ export default function InstrumentRegistrationPage() {
             </tbody>
           </table>
         </div>
-      </div>
 
-      {/* Card 3: Instrument Icon Master */}
-      <div className={`${cardCls} space-y-3`}>
-        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-          INSTRUMENT ICON MASTER
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-          {INSTRUMENT_TYPES.map(t => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setForm(p => ({ ...p, type: t.id }))}
-              className={`flex items-center gap-2 p-1.5 rounded-xl text-left text-[11px] transition-colors cursor-pointer ${
-                form.type === t.id
-                  ? 'bg-blue-50 text-blue-900 font-semibold ring-1 ring-blue-300'
-                  : 'text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <InstrumentIcon type={t.id} size="sm" />
-              <span className="truncate">{t.label}</span>
-            </button>
-          ))}
-        </div>
+        {instruments.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, instruments.length)} of {instruments.length}
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-medium disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              >
+                Prev
+              </button>
+              {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(pageNum => (
+                <button
+                  key={pageNum}
+                  type="button"
+                  onClick={() => setCurrentPage(pageNum)}
+                  className={`min-w-7 h-7 px-2 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
+                    pageNum === safePage
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  {pageNum}
+                </button>
+              ))}
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-medium disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <InstrumentationFooterNav

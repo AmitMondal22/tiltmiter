@@ -27,7 +27,9 @@ import {
   CheckSquare,
   Globe,
   Sliders,
-  PlusSquare
+  PlusSquare,
+  Sun,
+  Moon
 } from 'lucide-react';
 import appLogo from '../assets/logo/logo250x150.png';
 import { formatAssetUrl } from '../api/apiClient';
@@ -88,7 +90,10 @@ export default function Sidebar({
   desktopOpen = true,
   onToggleDesktop,
   user,
-  logout
+  logout,
+  theme = 'light',
+  onToggleTheme,
+  isThemeLockedLight = false,
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -170,12 +175,12 @@ export default function Sidebar({
           ? 'justify-center px-2 py-2.5 relative'
           : `justify-between ${nested ? 'pl-6 pr-3 py-2' : 'px-3.5 py-2.5'}`
           } rounded-xl text-xs font-medium transition-all cursor-pointer ${active
-            ? 'bg-blue-50 text-blue-600 font-semibold'
-            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            ? 'bg-blue-50 text-blue-600 font-semibold dark:bg-blue-950/60 dark:text-blue-400'
+            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
           }`}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <Icon className={`w-4 h-4 flex-shrink-0 ${active ? 'text-blue-600' : 'text-slate-500'}`} />
+          <Icon className={`w-4 h-4 flex-shrink-0 ${active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'}`} />
           {!isCompact && <span className="truncate">{item.label}</span>}
         </div>
         {!isCompact && item.badge && (
@@ -201,12 +206,12 @@ export default function Sidebar({
       )}
 
       <aside
-        className={`fixed md:static inset-y-0 left-0 z-50 h-screen overflow-hidden flex flex-col justify-between border-r border-slate-200/80 bg-white text-slate-800 transition-all duration-200 select-none ${mobileOpen ? 'translate-x-0 w-64 shadow-2xl' : '-translate-x-full md:translate-x-0'
+        className={`fixed md:static inset-y-0 left-0 z-50 h-screen overflow-hidden flex flex-col justify-between border-r border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 transition-all duration-200 select-none ${mobileOpen ? 'translate-x-0 w-64 shadow-2xl' : '-translate-x-full md:translate-x-0'
           } ${desktopOpen ? 'md:w-64' : 'md:w-[72px]'
           }`}
       >
         {/* Top Logo & Platform Title + Desktop Show/Hide Icon Button */}
-        <div className={`${isCompact ? 'p-3' : 'p-4 pb-3'} border-b border-slate-100 flex flex-col items-center justify-center w-full relative`}>
+        <div className={`${isCompact ? 'p-3' : 'p-4 pb-3'} border-b border-slate-100 dark:border-slate-800 flex flex-col items-center justify-center w-full relative`}>
           {onToggleDesktop && (
             <button
               type="button"
@@ -342,20 +347,65 @@ export default function Sidebar({
           {BOTTOM_NAV_ITEMS.filter(canAccess).map(item => renderNavButton(item))}
         </nav>
 
-        {/* Bottom Section: System Operational Card & User Card */}
-        <div className={`${isCompact ? 'p-2' : 'p-3'} border-t border-slate-100 space-y-2`}>
+        {/* Bottom Section: Theme Toggle, System Operational Card & User Card */}
+        <div className={`${isCompact ? 'p-2' : 'p-3'} border-t border-slate-100 dark:border-slate-800 space-y-2`}>
+          {/* Light / Dark Theme Mode Toggle */}
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              title={
+                isThemeLockedLight
+                  ? `Theme preference: ${theme === 'dark' ? 'Dark' : 'Light'} (Dashboard & Digital Twin stay in Light Mode)`
+                  : theme === 'dark'
+                  ? 'Switch to Light Mode'
+                  : 'Switch to Dark Mode'
+              }
+              className={`w-full flex items-center ${isCompact ? 'justify-center p-2' : 'justify-between px-2.5 py-2'} rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 ${
+                  theme === 'dark'
+                    ? 'bg-slate-700 text-amber-300'
+                    : 'bg-amber-50 text-amber-600'
+                }`}>
+                  {theme === 'dark' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+                </div>
+                {!isCompact && (
+                  <div className="text-left min-w-0">
+                    <div className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 leading-tight">
+                      {theme === 'dark' ? 'Dark Mode' : 'Light Mode'}
+                    </div>
+                    <div className="text-[9px] text-slate-500 dark:text-slate-400 leading-tight truncate">
+                      {isThemeLockedLight ? 'Light fixed on this page' : 'Click to switch theme'}
+                    </div>
+                  </div>
+                )}
+              </div>
+              {!isCompact && (
+                <span
+                  className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                    theme === 'dark' ? 'bg-blue-600 justify-end' : 'bg-slate-200 justify-start'
+                  }`}
+                >
+                  <span className="w-3.5 h-3.5 rounded-full bg-white shadow-2xs" />
+                </span>
+              )}
+            </button>
+          )}
+
           {/* System Status Operational Card */}
           <div
             title="System Status: All Systems Operational"
-            className={`flex items-center ${isCompact ? 'justify-center p-2' : 'gap-2.5 p-2.5'} rounded-xl bg-slate-50 border border-slate-100`}
+            className={`flex items-center ${isCompact ? 'justify-center p-2' : 'gap-2.5 p-2.5'} rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800`}
           >
-            <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center flex-shrink-0">
+            <div className="w-6 h-6 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
               <CheckCircle className="w-3.5 h-3.5" />
             </div>
             {!isCompact && (
               <div>
-                <div className="text-[11px] font-semibold text-slate-900 leading-tight">System Status</div>
-                <div className="text-[9px] text-slate-500 font-normal leading-tight">All Systems Operational</div>
+                <div className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 leading-tight">System Status</div>
+                <div className="text-[9px] text-slate-500 dark:text-slate-400 font-normal leading-tight">All Systems Operational</div>
               </div>
             )}
           </div>
@@ -364,26 +414,26 @@ export default function Sidebar({
           <div
             onClick={logout}
             title="Click to Sign Out"
-            className={`flex items-center ${isCompact ? 'justify-center p-2' : 'justify-between p-2'} rounded-xl border border-slate-100 hover:bg-red-50/50 hover:border-red-100 cursor-pointer transition-colors group`}
+            className={`flex items-center ${isCompact ? 'justify-center p-2' : 'justify-between p-2'} rounded-xl border border-slate-100 dark:border-slate-800 hover:bg-red-50/50 dark:hover:bg-red-950/30 hover:border-red-100 dark:hover:border-red-900/50 cursor-pointer transition-colors group`}
           >
             {isCompact ? (
-              <LogOut className="w-4 h-4 text-slate-500 group-hover:text-red-600 transition-colors" />
+              <LogOut className="w-4 h-4 text-slate-500 dark:text-slate-400 group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors" />
             ) : (
               <>
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 font-semibold text-xs flex items-center justify-center flex-shrink-0">
+                  <div className="w-7 h-7 rounded-full bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 font-semibold text-xs flex items-center justify-center flex-shrink-0">
                     {getInitials(user?.fullName, user?.username)}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-semibold text-slate-900 truncate">
+                    <div className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 truncate">
                       {user?.fullName || user?.username || 'Operator User'}
                     </div>
-                    <div className="text-[9px] text-blue-600 font-medium truncate">
+                    <div className="text-[9px] text-blue-600 dark:text-blue-400 font-medium truncate">
                       {getRoleLabel(user?.role)}
                     </div>
                   </div>
                 </div>
-                <LogOut className="w-3.5 h-3.5 text-slate-400 group-hover:text-red-600 flex-shrink-0 transition-colors" />
+                <LogOut className="w-3.5 h-3.5 text-slate-400 group-hover:text-red-600 dark:group-hover:text-red-400 flex-shrink-0 transition-colors" />
               </>
             )}
           </div>

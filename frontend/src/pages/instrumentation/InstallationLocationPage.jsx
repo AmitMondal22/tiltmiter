@@ -93,8 +93,8 @@ export default function InstallationLocationPage() {
     setTimeout(() => setSavedMsg(''), 3000);
   };
 
-  const cardCls = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4';
-  const inputCls = 'w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500';
+  const cardCls = 'rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 shadow-xs space-y-4';
+  const inputCls = 'w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500 transition-colors';
 
   return (
     <div className="max-w-7xl mx-auto space-y-4 font-sans">
@@ -105,144 +105,165 @@ export default function InstallationLocationPage() {
         projectContext={projectContext}
       />
 
-      {/* Card 1: Installation Record */}
-      <div className={cardCls}>
-        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-          INSTALLATION RECORD
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-700 block">Instrument</label>
-            <select
-              value={selectedId}
-              onChange={e => setSelectedId(e.target.value)}
-              className={inputCls}
-            >
-              {instruments.length === 0 ? (
-                <option value="">No instruments registered</option>
-              ) : (
-                instruments.map(i => (
-                  <option key={i.id} value={i.id}>{i.id}</option>
-                ))
-              )}
-            </select>
-            {activeInst && (
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 pt-0.5">
-                <InstrumentIcon type={activeInst.type} size="sm" />
-                <span>{activeInst.id}</span>
+      {/* Side-by-Side Workspace: Installation & Coordinates (Left) + Satellite Map Picker (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* Left Card: Installation Record + Geographical Position */}
+        <div className={`${cardCls} lg:col-span-5 flex flex-col justify-between`}>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-700/70">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                INSTALLATION RECORD
               </div>
-            )}
-          </div>
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                Step 4 of 5
+              </span>
+            </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-700 block">Site / zone</label>
-            <input
-              type="text"
-              value={form.siteZone}
-              onChange={e => setForm(p => ({ ...p, siteZone: e.target.value }))}
-              className={inputCls}
-            />
-          </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="space-y-1 sm:col-span-2">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">Instrument</label>
+                <div className="flex items-center gap-2">
+                  {activeInst && <InstrumentIcon type={activeInst.type} size="sm" />}
+                  <select
+                    value={selectedId}
+                    onChange={e => setSelectedId(e.target.value)}
+                    className={inputCls}
+                  >
+                    {instruments.length === 0 ? (
+                      <option value="">No instruments registered</option>
+                    ) : (
+                      instruments.map(i => (
+                        <option key={i.id} value={i.id}>{i.id} ({i.type})</option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Chainage</label>
-            <input
-              type="text"
-              value={form.chainage}
-              onChange={e => setForm(p => ({ ...p, chainage: e.target.value }))}
-              className={inputCls}
-            />
-          </div>
+              <div className="space-y-1 sm:col-span-2">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">Site / zone</label>
+                <input
+                  type="text"
+                  value={form.siteZone}
+                  onChange={e => setForm(p => ({ ...p, siteZone: e.target.value }))}
+                  className={inputCls}
+                />
+              </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Installation depth (m)</label>
-            <input
-              type="text"
-              value={form.depthM}
-              onChange={e => setForm(p => ({ ...p, depthM: e.target.value }))}
-              className={inputCls}
-            />
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">Chainage</label>
+                <input
+                  type="text"
+                  value={form.chainage}
+                  onChange={e => setForm(p => ({ ...p, chainage: e.target.value }))}
+                  className={inputCls}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">Installation depth (m)</label>
+                <input
+                  type="text"
+                  value={form.depthM}
+                  onChange={e => setForm(p => ({ ...p, depthM: e.target.value }))}
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            {/* Geographical Position Section */}
+            <div className="pt-3.5 border-t border-slate-100 dark:border-slate-700/70 space-y-3">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                GEOGRAPHICAL POSITION
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">Latitude</label>
+                  <input
+                    type="text"
+                    value={form.latitude}
+                    onChange={e => setForm(p => ({ ...p, latitude: e.target.value }))}
+                    className={`${inputCls} font-mono`}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">Longitude</label>
+                  <input
+                    type="text"
+                    value={form.longitude}
+                    onChange={e => setForm(p => ({ ...p, longitude: e.target.value }))}
+                    className={`${inputCls} font-mono`}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">Elevation (m)</label>
+                  <input
+                    type="text"
+                    value={form.elevationM}
+                    onChange={e => setForm(p => ({ ...p, elevationM: e.target.value }))}
+                    className={inputCls}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">Installation date</label>
+                  <input
+                    type="date"
+                    value={form.installationDate}
+                    onChange={e => setForm(p => ({ ...p, installationDate: e.target.value }))}
+                    className={inputCls}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Card 2: Geographical Position */}
-      <div className={cardCls}>
-        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-          GEOGRAPHICAL POSITION
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Latitude</label>
-            <input
-              type="text"
-              value={form.latitude}
-              onChange={e => setForm(p => ({ ...p, latitude: e.target.value }))}
-              className={inputCls}
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Longitude</label>
-            <input
-              type="text"
-              value={form.longitude}
-              onChange={e => setForm(p => ({ ...p, longitude: e.target.value }))}
-              className={inputCls}
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Elevation (m)</label>
-            <input
-              type="text"
-              value={form.elevationM}
-              onChange={e => setForm(p => ({ ...p, elevationM: e.target.value }))}
-              className={inputCls}
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700 block">Installation date</label>
-            <input
-              type="date"
-              value={form.installationDate}
-              onChange={e => setForm(p => ({ ...p, installationDate: e.target.value }))}
-              className={inputCls}
-            />
-          </div>
-        </div>
-      </div>
+        {/* Right Card: Interactive Satellite Map Picker */}
+        <div className={`${cardCls} lg:col-span-7 flex flex-col justify-between`}>
+          <div className="space-y-3 flex-1 flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-700/70">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                LOCATION MAP PICKER
+              </div>
+              {associatedLogger && (
+                <span className="px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-100 dark:border-blue-800/60 text-blue-700 dark:text-blue-300 text-[11px] font-mono font-medium">
+                  {associatedLogger.id}
+                  {distanceM !== null ? ` · Distance: ${distanceM >= 1000 ? `${(distanceM / 1000).toFixed(2)} km` : `${distanceM} m`}` : ''}
+                </span>
+              )}
+            </div>
 
-      {/* Card 3: Interactive Satellite Map Picker */}
-      <div className={cardCls}>
-        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
-          LOCATION MAP PICKER
-        </div>
-        <MapPicker
-          latitude={mapLat}
-          longitude={mapLng}
-          deployedDevices={loggerMarkers}
-          selectedDeviceId={associatedLogger?.id || null}
-          onChange={({ latitude, longitude }) =>
-            setForm(p => ({
-              ...p,
-              latitude: String(latitude),
-              longitude: String(longitude),
-            }))
-          }
-          height="320px"
-        />
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-          <span>
-            Click or drag the target pin to set the instrument's coordinates. Datalogger pin(s) are fixed reference markers.
-          </span>
-          {associatedLogger && (
-            <span className="font-mono text-slate-700 font-semibold">
-              {associatedLogger.id}:{' '}
-              {associatedLogger.latitude != null && associatedLogger.longitude != null
-                ? `${Number(associatedLogger.latitude).toFixed(5)}, ${Number(associatedLogger.longitude).toFixed(5)}`
-                : 'No GPS set'}
-              {distanceM !== null ? ` · Distance: ${distanceM >= 1000 ? `${(distanceM / 1000).toFixed(2)} km` : `${distanceM} m`}` : ''}
-            </span>
-          )}
+            <div className="flex-1 min-h-[380px]">
+              <MapPicker
+                latitude={mapLat}
+                longitude={mapLng}
+                deployedDevices={loggerMarkers}
+                selectedDeviceId={associatedLogger?.id || null}
+                onChange={({ latitude, longitude }) =>
+                  setForm(p => ({
+                    ...p,
+                    latitude: String(latitude),
+                    longitude: String(longitude),
+                  }))
+                }
+                height="400px"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+              <span>
+                Click or drag the target pin to set coordinates. Datalogger pin(s) are fixed reference markers.
+              </span>
+              {associatedLogger && (
+                <span className="font-mono text-slate-700 dark:text-slate-200 font-semibold">
+                  {associatedLogger.id}:{' '}
+                  {associatedLogger.latitude != null && associatedLogger.longitude != null
+                    ? `${Number(associatedLogger.latitude).toFixed(5)}, ${Number(associatedLogger.longitude).toFixed(5)}`
+                    : 'No GPS set'}
+                </span>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 

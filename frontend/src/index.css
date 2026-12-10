@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: 'Roboto', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -95,6 +96,101 @@ body {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
 ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+.dark ::-webkit-scrollbar-thumb { background: #475569; }
+.dark ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+/* Dark Mode for Core Modules (Dashboard & Digital Twin remain Light) */
+.app-theme-scope.dark {
+  background-color: #0f172a;
+  color: #cbd5e1;
+}
+
+.app-theme-scope.dark aside {
+  background-color: #0f172a;
+  border-color: #1e293b;
+  color: #cbd5e1;
+}
+
+.app-theme-scope.dark .bg-white {
+  background-color: #1e293b;
+}
+
+.app-theme-scope.dark .bg-slate-50,
+.app-theme-scope.dark .bg-slate-50\/90,
+.app-theme-scope.dark .bg-slate-50\/80,
+.app-theme-scope.dark .bg-slate-50\/60,
+.app-theme-scope.dark .bg-slate-50\/50 {
+  background-color: #162032;
+}
+
+.app-theme-scope.dark .bg-slate-100,
+.app-theme-scope.dark .bg-slate-100\/70 {
+  background-color: #243247;
+}
+
+.app-theme-scope.dark .border-slate-200,
+.app-theme-scope.dark .border-slate-200\/90,
+.app-theme-scope.dark .border-slate-200\/80,
+.app-theme-scope.dark .border-slate-100 {
+  border-color: #334155;
+}
+
+.app-theme-scope.dark .divide-slate-100 > :not(:last-child),
+.app-theme-scope.dark .divide-slate-200 > :not(:last-child) {
+  border-color: #334155;
+}
+
+.app-theme-scope.dark .text-slate-950,
+.app-theme-scope.dark .text-slate-900,
+.app-theme-scope.dark .text-black,
+.app-theme-scope.dark :where(h1, h2, h3, h4) {
+  color: #f1f5f9 !important;
+}
+
+.app-theme-scope.dark .text-slate-800,
+.app-theme-scope.dark .text-slate-700 {
+  color: #e2e8f0;
+}
+
+.app-theme-scope.dark .text-slate-600 {
+  color: #cbd5e1;
+}
+
+.app-theme-scope.dark .text-slate-500,
+.app-theme-scope.dark .text-slate-400 {
+  color: #94a3b8;
+}
+
+.app-theme-scope.dark :where(input, select, textarea) {
+  background-color: #0f172a;
+  color: #e2e8f0;
+  border-color: #334155;
+}
+
+.app-theme-scope.dark :where(input, select, textarea)::placeholder {
+  color: #64748b;
+}
+
+.app-theme-scope.dark table thead tr {
+  background-color: #162032;
+}
+
+.app-theme-scope.dark table th {
+  color: #94a3b8 !important;
+  border-color: #334155;
+}
+
+.app-theme-scope.dark table td,
+.app-theme-scope.dark table td div,
+.app-theme-scope.dark table td span:not([class*="bg-"]),
+.app-theme-scope.dark table td p {
+  color: #cbd5e1 !important;
+  border-color: #293548;
+}
+
+.app-theme-scope.dark table tbody tr:hover {
+  background-color: rgba(51, 65, 85, 0.35);
+}
 
 /* Recharts tooltip override */
 .recharts-default-tooltip {

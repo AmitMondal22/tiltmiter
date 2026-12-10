@@ -11,7 +11,7 @@ const deviceItemSchema = Joi.alternatives().try(
     x: Joi.number().allow(null).optional(),
     y: Joi.number().allow(null).optional(),
     z: Joi.number().allow(null).optional(),
-    scale: Joi.number().min(0.25).max(4).allow(null).optional(),
+    scale: Joi.number().min(0.01).max(4).allow(null).optional(),
   }).unknown(true)
 );
 

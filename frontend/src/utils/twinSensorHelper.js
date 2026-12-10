@@ -70,7 +70,46 @@ export function mergeDevicesAndInstruments(devices = [], instruments = []) {
     const instName =
       inst.instrumentName ||
       (inst.instrumentType ? `${inst.instrumentType} (${idStr})` : idStr);
-    const unit = inst.measurementUnit || inst.thresholds?.unit || '';
+    const unit = inst.lastUnit || inst.measurementUnit || inst.thresholds?.unit || '';
+    const parentRawSensors =
+      parent?.rawPayload?.sensors ||
+      parent?.latestTelemetry?.rawPayload?.sensors ||
+      parent?.sensors ||
+      null;
+    const matchedNestedSensor = Array.isArray(parentRawSensors)
+      ? parentRawSensors.find((sp) => {
+          const spId = sp?.instrumentId ?? sp?.sensorId ?? sp?.id;
+          return spId && String(spId).toUpperCase() === idStr.toUpperCase();
+        })
+      : null;
+
+    const instLatest = inst.latestTelemetry || matchedNestedSensor || null;
+    const resolvedValue =
+      inst.lastValue ??
+      instLatest?.value ??
+      instLatest?.reading ??
+      null;
+    const resolvedRawValue =
+      inst.lastRawValue ??
+      instLatest?.rawValue ??
+      instLatest?.raw ??
+      null;
+    const resolvedUnit =
+      inst.lastUnit ||
+      instLatest?.unit ||
+      unit ||
+      '';
+    const resolvedRawUnit =
+      inst.lastRawUnit ||
+      instLatest?.rawUnit ||
+      inst.calibration?.rawUnit ||
+      '';
+    const resolvedAlarm = Boolean(
+      inst.alarmActive ??
+      instLatest?.alarmActive ??
+      parent?.alarmActive ??
+      false
+    );
 
     merged.push({
       ...(parent
@@ -83,13 +122,13 @@ export function mergeDevicesAndInstruments(devices = [], instruments = []) {
             yDisplacement: parent.yDisplacement,
             zDisplacement: parent.zDisplacement,
             totalDisplacement: parent.totalDisplacement,
-            temperature: parent.temperature,
-            batteryVoltage: parent.batteryVoltage,
-            csq: parent.csq,
-            alarmActive: parent.alarmActive,
+            temperature: instLatest?.temperature ?? parent.temperature,
+            batteryVoltage: instLatest?.batteryVoltage ?? parent.batteryVoltage,
+            csq: instLatest?.csq ?? parent.csq,
+            battery: parent.battery,
+            signalStrength: parent.signalStrength,
             tilt: parent.tilt,
             displacement: parent.displacement,
-            latestTelemetry: parent.latestTelemetry,
             Site: parent.Site,
           }
         : {}),
@@ -97,16 +136,23 @@ export function mergeDevicesAndInstruments(devices = [], instruments = []) {
       deviceId: idStr,
       name: instName,
       type: instType,
-      deviceModel: inst.serialNumber || unit || instType,
-      status: parent?.status || (inst.status === 'OFFLINE' ? 'OFFLINE' : 'ONLINE'),
+      deviceModel: inst.serialNumber || resolvedUnit || instType,
+      status: resolvedAlarm ? 'ALARM' : (parent?.status || (inst.status === 'OFFLINE' ? 'OFFLINE' : 'ONLINE')),
       organizationId: inheritedOrgId,
       projectId: inheritedProjectId,
       siteId: inheritedSiteId,
       associatedDeviceId: inst.associatedDeviceId || null,
       parentDeviceName: parent?.name || null,
-      channelNumber: inst.channelNumber ?? null,
+      channelNumber: instLatest?.channelCode || inst.channelNumber || null,
       channelName: inst.channelName || null,
-      measurementUnit: unit,
+      measurementUnit: resolvedUnit,
+      lastValue: resolvedValue,
+      lastRawValue: resolvedRawValue,
+      lastUnit: resolvedUnit,
+      lastRawUnit: resolvedRawUnit,
+      lastReadingAt: inst.lastReadingAt || instLatest?.timestamp || parent?.lastSeen || null,
+      alarmActive: resolvedAlarm,
+      latestTelemetry: instLatest || parent?.latestTelemetry || null,
       calibration: inst.calibration || null,
       installation: inst.installation || null,
       isInstrument: true,

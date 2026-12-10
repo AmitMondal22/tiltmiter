@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
-  MapPin, Cpu, Radio, Battery, Signal, Layers, Search, Filter,
+  MapPin, Radio, Battery, Signal, Layers, Search, Filter,
   Navigation, ExternalLink, ChevronLeft, ChevronRight, Activity, ShieldCheck,
   BarChart3, Zap, TrendingUp, AlertTriangle, CheckCircle2, Box,
   Map as MapIcon, Globe, Mountain, Flame, Eye, Maximize2, Camera,
@@ -19,6 +19,8 @@ import UnifiedTelemetryChart from './UnifiedTelemetryChart';
 import MergedSensorDataDrawer from './MergedSensorDataDrawer';
 import InSarFormatCard from './InSarFormatCard';
 import { getInsarColor } from '../utils/insarParser';
+import { getDevice2dSvg, resolveDevice2dMeta } from '../utils/device2dIcons';
+import Device2dIcon from './Device2dIcon';
 
 // Free, open map styles requiring NO API Key
 const MAP_STYLES = {
@@ -1739,16 +1741,6 @@ export default function LocationMapView({
     const chevronRightSvg = renderToString(<ChevronRight style={{ width: 12, height: 12, color: '#ffffff', display: 'inline-block' }} />);
     const mapPinSvg = renderToString(<MapPin style={{ width: 13, height: 13, color: '#ffffff', display: 'inline-block' }} />);
     const layersIconSvg = renderToString(<Layers style={{ width: 13, height: 13, color: '#ffffff', display: 'inline-block' }} />);
-    const tiltmeterIconSvg = `
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block;">
-        <path d="M12 3a9 9 0 0 1 9 9" />
-        <path d="M12 3a9 9 0 0 0-9 9" />
-        <line x1="3" y1="12" x2="21" y2="12" />
-        <line x1="12" y1="12" x2="17" y2="6" />
-        <circle cx="12" cy="12" r="2" fill="#ffffff" />
-        <line x1="12" y1="14" x2="12" y2="21" />
-      </svg>
-    `;
 
     // Clear previous markers
     markersRef.current.forEach(m => m.remove());
@@ -1950,6 +1942,21 @@ export default function LocationMapView({
       const isAreaSelected = areaSelectedIds.has(String(dev.id || dev.deviceId));
       const isAlertDev = isDeviceInAlert(dev);
 
+      const devMeta = resolveDevice2dMeta(dev);
+      const devStatusColor = isMoved
+        ? '#3b82f6'
+        : isEditingTarget
+        ? '#6366f1'
+        : isAlertDev
+        ? '#ef4444'
+        : isOnline
+        ? '#10b981'
+        : '#f59e0b';
+      const devIcon2dSvg = getDevice2dSvg(dev, {
+        size: pointOnlyMarkers ? (isAreaSelected ? 26 : 24) : 16,
+        statusColor: devStatusColor,
+      });
+
       // Custom Fixed Pin Marker
       const el = document.createElement('div');
       el.className = 'device-marker-wrapper select-none';
@@ -1957,26 +1964,36 @@ export default function LocationMapView({
       el.style.height = 'fit-content';
       el.style.cursor = dragMode ? 'grab' : 'pointer';
       if (pointOnlyMarkers) {
-        const badgeColor = isMoved ? '#2563eb' : (isEditingTarget ? '#4f46e5' : (isAlertDev ? '#ef4444' : '#059669'));
         const ringColor = isAreaSelected
-          ? 'rgba(56, 189, 248, 0.45)'
-          : (isEditingTarget ? 'rgba(79, 70, 229, 0.30)' : (isAlertDev ? 'rgba(239, 68, 68, 0.30)' : 'rgba(16, 185, 129, 0.25)'));
+          ? 'rgba(56, 189, 248, 0.38)'
+          : isEditingTarget
+          ? 'rgba(79, 70, 229, 0.28)'
+          : isAlertDev
+          ? 'rgba(239, 68, 68, 0.28)'
+          : isOnline
+          ? 'rgba(15, 23, 42, 0.52)'
+          : 'rgba(245, 158, 11, 0.28)';
+        const borderColor = isAreaSelected
+          ? '#38bdf8'
+          : isEditingTarget
+          ? '#818cf8'
+          : isMoved
+          ? '#60a5fa'
+          : devStatusColor;
         const outerShadow = isAreaSelected
           ? '0 0 0 3px #38bdf8, 0 0 12px rgba(56,189,248,0.85)'
-          : '0 2px 8px rgba(0,0,0,0.45)';
-        el.title = `${dev.name || dev.id} (Tiltmeter - ${isAlertDev ? 'ALERT' : 'NORMAL'}) - Click for details`;
+          : '0 3px 10px rgba(0,0,0,0.55)';
+        el.title = `${dev.name || dev.id} (${devMeta.label} - ${isAlertDev ? 'ALERT' : 'NORMAL'}) - Click for details`;
         el.innerHTML = `
-          <div style="display: flex; align-items: center; justify-content: center; width: ${isAreaSelected ? '32px' : '28px'}; height: ${isAreaSelected ? '32px' : '28px'}; border-radius: 10px; background: ${ringColor}; pointer-events: auto;">
-            <div style="width: 22px; height: 22px; border-radius: 7px; background: ${badgeColor}; border: 2px solid ${isAreaSelected ? '#e0f2fe' : '#ffffff'}; box-shadow: ${outerShadow}; display: flex; align-items: center; justify-content: center;">
-              ${tiltmeterIconSvg}
-            </div>
+          <div style="display: flex; align-items: center; justify-content: center; width: ${isAreaSelected ? '36px' : '32px'}; height: ${isAreaSelected ? '36px' : '32px'}; border-radius: 10px; background: ${ringColor}; border: 2px solid ${borderColor}; box-shadow: ${outerShadow}; backdrop-filter: blur(4px); pointer-events: auto;">
+            ${devIcon2dSvg}
           </div>
         `;
       } else {
         el.innerHTML = `
           <div style="display: flex; flex-direction: column; align-items: center; pointer-events: auto;">
             <div style="background: ${isMoved ? '#1d4ed8' : (isEditingTarget ? '#4f46e5' : (isAlertDev ? '#991b1b' : (isOnline ? '#0f172a' : '#78350f')))}; color: #ffffff; padding: 3px 8px; border-radius: 10px; font-family: monospace; font-weight: 800; font-size: 10px; box-shadow: ${isEditingTarget ? '0 0 0 3px rgba(99,102,241,0.45), 0 4px 12px rgba(0,0,0,0.4)' : '0 4px 10px rgba(0,0,0,0.3)'}; border: ${isMoved || isEditingTarget ? '2px solid #93c5fd' : `1.5px solid ${isAlertDev ? '#f87171' : (isOnline ? '#34d399' : '#f59e0b')}`}; display: flex; align-items: center; gap: 5px; white-space: nowrap;">
-              <span style="width: 6px; height: 6px; border-radius: 50%; background: ${isMoved || isEditingTarget ? '#93c5fd' : (isAlertDev ? '#f87171' : (isOnline ? '#34d399' : '#f59e0b'))};"></span>
+              ${devIcon2dSvg}
               <span>${dev.name || dev.id}</span>
               <span style="color: #67e8f9; font-weight: bold;">Δ ${Number(devDisplacement).toFixed(2)}mm</span>
               ${dragMode ? `<span style="background: rgba(255,255,255,0.22); padding: 1px 4px; border-radius: 4px; font-size: 9px; color: #e0f2fe;" title="Drag pin to move">${isMoved ? 'MOVED' : (isEditingTarget ? 'EDITING' : '⇄')}</span>` : ''}
@@ -3308,12 +3325,20 @@ export default function LocationMapView({
                             }`}
                         >
                           <div className="min-w-0 flex items-center gap-2">
-                            {hasPhoto && (
+                            {hasPhoto ? (
                               <div className="w-7 h-7 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 flex-shrink-0">
                                 <img
                                   src={formatAssetUrl(d.imageUrl)}
                                   alt={d.name || d.id}
                                   className="w-full h-full object-cover"
+                                />
+                              </div>
+                            ) : (
+                              <div className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center flex-shrink-0">
+                                <Device2dIcon
+                                  device={d}
+                                  size={20}
+                                  statusColor={isDeviceInAlert(d) ? '#ef4444' : isOnline ? '#10b981' : '#f59e0b'}
                                 />
                               </div>
                             )}
@@ -3386,8 +3411,18 @@ export default function LocationMapView({
                   >
                     {inspectorExpanded ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
                   </button>
-                  <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-                    <Cpu className="w-4 h-4" />
+                  <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
+                    <Device2dIcon
+                      device={selectedDevice}
+                      size={22}
+                      statusColor={
+                        isDeviceInAlert(selectedDevice)
+                          ? '#ef4444'
+                          : (selectedDevice.status || 'ONLINE') === 'ONLINE'
+                          ? '#10b981'
+                          : '#f59e0b'
+                      }
+                    />
                   </div>
                   <div>
                     <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">

@@ -37,7 +37,7 @@ function toScaleOrDefault(val) {
   if (val === null || val === undefined || val === '') return 1;
   const n = typeof val === 'number' ? val : parseFloat(val);
   if (!Number.isFinite(n) || n <= 0) return 1;
-  return Number(Math.min(4, Math.max(0.25, n)).toFixed(2));
+  return Number(Math.min(4, Math.max(0.01, n)).toFixed(2));
 }
 
 export function normalizeDevicesJsonb(devices) {

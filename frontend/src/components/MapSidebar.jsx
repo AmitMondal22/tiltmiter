@@ -12,6 +12,7 @@ import {
     SUPPORTED_INSAR_EXTENSIONS,
     parseInsarFile,
 } from '../utils/insarParser';
+import Device2dIcon from './Device2dIcon';
 
 const ICONS = { Layers, Radio, Box, Waves, Globe, Image: ImageIcon, Activity, Satellite };
 
@@ -126,8 +127,21 @@ function LayersPanel({ layers, isOn, onToggle, onClose }) {
                                     type="checkbox"
                                     checked={isOn(c.id)}
                                     onChange={e => onToggle(c.id, e.target.checked)}
-                                    className="w-3.5 h-3.5 accent-red-500"
+                                    className="w-3.5 h-3.5 accent-red-500 shrink-0"
                                 />
+                                {c.device && (
+                                    <Device2dIcon
+                                        device={c.device}
+                                        size={16}
+                                        statusColor={
+                                            c.device.alarmActive || c.device.status === 'ALARM' || c.device.status === 'CRITICAL'
+                                                ? '#ef4444'
+                                                : c.device.status === 'OFFLINE'
+                                                ? '#f59e0b'
+                                                : '#10b981'
+                                        }
+                                    />
+                                )}
                                 <span className="truncate">{c.label}</span>
                             </label>
                         ))}

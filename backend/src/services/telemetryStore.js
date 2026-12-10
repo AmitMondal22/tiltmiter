@@ -1,4 +1,39 @@
-import { Device, TelemetryRecord } from '../models/index.js';
+import pkg from 'sequelize';
+const { Op } = pkg;
+import { Device, TelemetryRecord, Instrument, DataloggerChannel } from '../models/index.js';
+
+/**
+ * Normalizes multi-sensor reading packets nested inside a datalogger payload
+ * (`sensors: [...]`, `sensorPackets: [...]`, or `channels: [...] / { "CH 1": {...} }`).
+ */
+function extractNestedSensorPackets(rawPayload) {
+  if (!rawPayload || typeof rawPayload !== 'object') return [];
+  const list = [];
+
+  if (Array.isArray(rawPayload.sensors)) {
+    rawPayload.sensors.forEach((s) => {
+      if (s && typeof s === 'object') list.push(s);
+    });
+  } else if (Array.isArray(rawPayload.sensorPackets)) {
+    rawPayload.sensorPackets.forEach((s) => {
+      if (s && typeof s === 'object') list.push(s);
+    });
+  }
+
+  if (Array.isArray(rawPayload.channels)) {
+    rawPayload.channels.forEach((ch) => {
+      if (ch && typeof ch === 'object') list.push(ch);
+    });
+  } else if (rawPayload.channels && typeof rawPayload.channels === 'object') {
+    Object.entries(rawPayload.channels).forEach(([chKey, val]) => {
+      if (val && typeof val === 'object') {
+        list.push({ channelCode: chKey, ...val });
+      }
+    });
+  }
+
+  return list;
+}
 
 // In-memory ring buffer cache for live telemetry
 export const inMemoryTelemetryStore = new Map();
@@ -262,6 +297,77 @@ export async function saveTelemetryPoint(data) {
         });
       } else {
         throw createErr;
+      }
+    }
+
+    // 2b. Route any nested multi-sensor packets onto matching PostgreSQL Instrument rows
+    const nestedSensors = extractNestedSensorPackets(cleanRawPayload);
+    if (nestedSensors.length > 0) {
+      for (const sPacket of nestedSensors) {
+        try {
+          const chCode = sPacket.channelCode || sPacket.channel || null;
+          let targetInstId =
+            sPacket.instrumentId || sPacket.sensorId || sPacket.id || null;
+
+          if (!targetInstId && chCode) {
+            const chRow = await DataloggerChannel.findOne({
+              where: { dataloggerDeviceId: deviceId, channelCode: String(chCode).trim() },
+              raw: true,
+            });
+            targetInstId = chRow?.instrumentId || null;
+          }
+          if (!targetInstId) continue;
+
+          const cleanInstId = String(targetInstId).trim();
+          const instRow =
+            (await Instrument.findByPk(cleanInstId)) ||
+            (await Instrument.findOne({
+              where: {
+                [Op.or]: [
+                  { id: cleanInstId },
+                  { id: cleanInstId.toUpperCase() },
+                  { id: cleanInstId.toLowerCase() },
+                ],
+              },
+            }));
+          if (!instRow) continue;
+
+          const valNum = parseNum(
+            sPacket.value ?? sPacket.reading ?? sPacket.displacement?.totalDisplacement_mm ?? sPacket.tilt?.tilt
+          );
+          const rawValNum = parseNum(sPacket.rawValue ?? sPacket.raw);
+          const sUnit = sPacket.unit || sPacket.engineeringUnit || instRow.thresholds?.unit || instRow.lastUnit || null;
+          const sRawUnit = sPacket.rawUnit || instRow.lastRawUnit || null;
+          const sAlarm =
+            sPacket.alarmActive !== undefined
+              ? Boolean(sPacket.alarmActive)
+              : sPacket.status === 'ALARM' || sPacket.status === 'CRITICAL' || alarmActive;
+
+          await instRow.update({
+            ...(valNum !== null ? { lastValue: valNum } : {}),
+            ...(rawValNum !== null ? { lastRawValue: rawValNum } : {}),
+            ...(sUnit ? { lastUnit: String(sUnit) } : {}),
+            ...(sRawUnit ? { lastRawUnit: String(sRawUnit) } : {}),
+            lastReadingAt: safeTimestamp,
+            alarmActive: sAlarm,
+            latestTelemetry: {
+              ...sPacket,
+              deviceId,
+              instrumentId: instRow.id,
+              channelCode: chCode || instRow.latestTelemetry?.channelCode || null,
+              value: valNum ?? instRow.lastValue ?? null,
+              rawValue: rawValNum ?? instRow.lastRawValue ?? null,
+              unit: sUnit,
+              rawUnit: sRawUnit,
+              temperature: parseNum(sPacket.temperature) ?? tempVal,
+              batteryVoltage,
+              csq,
+              timestamp: isoTimestamp,
+            },
+          });
+        } catch (instErr) {
+          console.warn(`[Instrument Telemetry Notice] ${deviceId}:`, instErr.message);
+        }
       }
     }
   } catch (err) {

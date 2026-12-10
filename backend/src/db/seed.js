@@ -160,6 +160,15 @@ export async function seedDatabase() {
       'ALTER TABLE structures ADD COLUMN IF NOT EXISTS "polygon" JSONB DEFAULT \'[]\'::jsonb;',
       'ALTER TABLE structures ADD COLUMN IF NOT EXISTS "polygonColor" VARCHAR(32) DEFAULT \'#7c3aed\';',
 
+      // Multi-sensor live telemetry columns for instruments
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "lastValue" FLOAT;',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "lastRawValue" FLOAT;',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "lastUnit" VARCHAR(32);',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "lastRawUnit" VARCHAR(32);',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "lastReadingAt" TIMESTAMP WITH TIME ZONE;',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "alarmActive" BOOLEAN DEFAULT false;',
+      'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "latestTelemetry" JSONB;',
+
       // Digital Twins table (digital_twins)
       'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "user_id" INTEGER;',
       'ALTER TABLE digital_twins ADD COLUMN IF NOT EXISTS "organizationId" INTEGER;',

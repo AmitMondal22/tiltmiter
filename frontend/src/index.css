@@ -30,6 +30,11 @@
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
   -webkit-font-smoothing: antialiased;
 }
+.twin-sidebar-panel,
+.twin-sidebar-panel *:not(.font-mono):not([class*="font-mono"]) {
+  font-family: 'Plus Jakarta Sans', 'Barlow', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+}
 .twin-modern-ui .font-mono,
 .twin-modern-ui [class*="font-mono"] {
   font-family: 'JetBrains Mono', 'Roboto Mono', monospace !important;

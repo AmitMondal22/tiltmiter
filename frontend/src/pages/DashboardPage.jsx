@@ -176,7 +176,7 @@ export default function DashboardPage({ devices = [] }) {
     { id: 'insar', label: 'Atlas InSAR', icon: 'Satellite' },
     {
       id: 'sensors', label: 'Sensors', icon: 'Radio',
-      children: deviceList.map(dv => ({ id: `dev:${dv.id}`, label: dv.name || dv.id })),
+      children: deviceList.map(dv => ({ id: `dev:${dv.id}`, label: dv.name || dv.id, device: dv })),
     },
     {
       id: 'assets', label: 'Assets', icon: 'Box',

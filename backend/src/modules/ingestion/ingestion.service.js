@@ -72,6 +72,14 @@ export async function processAndSaveTelemetry(rawPayload, params = {}) {
   const motionEvent           = nonEmpty(rawPayload.motionEvent);
   const monitoringSettings    = nonEmpty(rawPayload.monitoringSettings);
   const units                 = nonEmpty(rawPayload.units);
+  const sensors               = Array.isArray(rawPayload.sensors)
+    ? rawPayload.sensors
+    : Array.isArray(rawPayload.sensorPackets)
+    ? rawPayload.sensorPackets
+    : null;
+  const channels              = rawPayload.channels && (Array.isArray(rawPayload.channels) || typeof rawPayload.channels === 'object')
+    ? rawPayload.channels
+    : null;
 
   // ── Flat tilt / angle values ─────────────────────────────────────────────
   // Priority: schema-v2 angleDelta → tilt object → top-level flat keys
@@ -197,6 +205,8 @@ export async function processAndSaveTelemetry(rawPayload, params = {}) {
     motionEvent,
     monitoringSettings,
     units,
+    ...(sensors ? { sensors } : {}),
+    ...(channels ? { channels } : {}),
   };
 
   // 1. Save to PostgreSQL + in-memory ring buffer

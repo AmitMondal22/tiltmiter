@@ -36,6 +36,7 @@ const TestingCommissioningPage = lazy(() => import('./pages/instrumentation/Test
 const KmlMappingPage = lazy(() => import('./pages/KmlMappingPage'));
 const DigitalTwinPage = lazy(() => import('./pages/DigitalTwinPage'));
 const DigitalTwinFormPage = lazy(() => import('./pages/DigitalTwinFormPage'));
+const DigitalTwinViewerPage = lazy(() => import('./pages/DigitalTwinViewerPage'));
 
 // Sleek skeleton fallback component for lazy-loaded route transitions
 function PageLoader() {
@@ -113,6 +114,7 @@ function MainLayout() {
               <Route path="/digital-twin" element={<DigitalTwinPage />} />
               <Route path="/digital-twin/new" element={<DigitalTwinFormPage />} />
               <Route path="/digital-twin/:id/edit" element={<DigitalTwinFormPage />} />
+              <Route path="/digital-twin/:id" element={<DigitalTwinViewerPage />} />
               <Route path="/organizations" element={<OrganizationsPage isDark={false} />} />
               <Route path="/projects" element={<ProjectsPage isDark={false} />} />
               <Route path="/sites" element={<SitesPage isDark={false} />} />

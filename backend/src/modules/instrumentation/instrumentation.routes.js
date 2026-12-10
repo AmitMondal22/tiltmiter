@@ -77,10 +77,22 @@ async function ensureChecklist(instrumentId) {
 }
 
 export async function instrumentationRoutes(fastify) {
-  // Ensure interfaceType column allows NULL for unassigned channels
+  // Ensure interfaceType column allows NULL and multi-sensor live telemetry columns exist
   await DataloggerChannel.sequelize?.query?.(
     'ALTER TABLE datalogger_channels ALTER COLUMN "interfaceType" DROP NOT NULL;'
   ).catch(() => {});
+  const instAlterQueries = [
+    'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "lastValue" FLOAT;',
+    'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "lastRawValue" FLOAT;',
+    'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "lastUnit" VARCHAR(32);',
+    'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "lastRawUnit" VARCHAR(32);',
+    'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "lastReadingAt" TIMESTAMP WITH TIME ZONE;',
+    'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "alarmActive" BOOLEAN DEFAULT false;',
+    'ALTER TABLE instruments ADD COLUMN IF NOT EXISTS "latestTelemetry" JSONB;',
+  ];
+  for (const sql of instAlterQueries) {
+    await Instrument.sequelize?.query?.(sql).catch(() => {});
+  }
 
   // 1. List all instruments (with calibration, installation, commissioningChecks)
   fastify.get('/api/instruments', { preHandler: [authenticateOptional(fastify), tenantScopeGuard()] }, async (req, reply) => {

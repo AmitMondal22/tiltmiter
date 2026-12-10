@@ -62,7 +62,7 @@ export const getWsUrl = (path = '/api/ws/telemetry') => {
       const parsed = new URL(API_BASE_URL);
       const wsProto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
       return `${wsProto}//${parsed.host}${cleanPath}`;
-    } catch (e) {}
+    } catch (e) { }
   }
 
   const wsProtocol = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';

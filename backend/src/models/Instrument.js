@@ -53,6 +53,41 @@ export const Instrument = sequelize.define('Instrument', {
     allowNull: false,
     defaultValue: 'REGISTERED', // REGISTERED | MAPPED | CALIBRATED | INSTALLED | COMMISSIONED
   },
+  lastValue: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+    defaultValue: null,
+  },
+  lastRawValue: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+    defaultValue: null,
+  },
+  lastUnit: {
+    type: DataTypes.STRING(32),
+    allowNull: true,
+    defaultValue: null,
+  },
+  lastRawUnit: {
+    type: DataTypes.STRING(32),
+    allowNull: true,
+    defaultValue: null,
+  },
+  lastReadingAt: {
+    type: DataTypes.DATE,
+    allowNull: true,
+    defaultValue: null,
+  },
+  alarmActive: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+  },
+  latestTelemetry: {
+    type: DataTypes.JSONB,
+    allowNull: true,
+    defaultValue: null,
+  },
 }, {
   tableName: 'instruments',
   timestamps: true,

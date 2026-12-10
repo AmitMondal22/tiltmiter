@@ -77,15 +77,15 @@ export function InstrumentationHeader({ breadcrumb, title, subtitle, projectCont
   return (
     <div className="space-y-1">
       {breadcrumb && (
-        <div className="text-[11px] font-medium text-slate-400">
+        <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
           {breadcrumb}
         </div>
       )}
-      <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">{title}</h1>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+      <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">{title}</h1>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
         <span>{subtitle}</span>
         {projectContext && (
-          <span className="px-2 py-0.5 rounded-md border border-slate-200 bg-slate-50 text-slate-600 font-medium text-[11px]">
+          <span className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium text-[11px]">
             {projectContext}
           </span>
         )}
@@ -108,11 +108,11 @@ export function InstrumentationFooterNav({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {savedMessage ? (
-            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-lg">
+            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 px-3 py-1 rounded-lg">
               {savedMessage}
             </span>
           ) : (
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-400 dark:text-slate-500">
               Instrumentation records, channel mappings, calibration profiles, installations, and commissioning checklists are persisted to PostgreSQL.
             </p>
           )}
@@ -123,7 +123,7 @@ export function InstrumentationFooterNav({
             <button
               type="button"
               onClick={() => navigate(prevPath)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer shadow-2xs"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Previous</span>
@@ -133,7 +133,7 @@ export function InstrumentationFooterNav({
             <button
               type="button"
               onClick={onSavePreview}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer shadow-2xs"
             >
               <Save className="w-3.5 h-3.5" />
               <span>Save</span>

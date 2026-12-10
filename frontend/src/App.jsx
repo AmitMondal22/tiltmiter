@@ -49,13 +49,39 @@ function MainLayout() {
   const [currentDevice, setCurrentDevice] = useState(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem('inclinox_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
 
-  // Set pure Light Mode on document
+  // Dashboard and Digital Twin stay in their original light design
+  const isExcludedThemeRoute =
+    location.pathname === '/' ||
+    location.pathname === '/dashboard' ||
+    location.pathname.startsWith('/digital-twin');
+  const effectiveTheme = isExcludedThemeRoute ? 'light' : theme;
+
+  const toggleTheme = () => {
+    setTheme(prev => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      try {
+        localStorage.setItem('inclinox_theme', next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
   useEffect(() => {
-    document.documentElement.classList.remove('dark');
-    document.body.style.backgroundColor = '#f8fafc';
-    document.body.style.color = '#0f172a';
-  }, []);
+    const isDark = effectiveTheme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    document.body.style.backgroundColor = isDark ? '#0f172a' : '#f8fafc';
+    document.body.style.color = isDark ? '#cbd5e1' : '#0f172a';
+  }, [effectiveTheme]);
 
   // Fetch real database devices from API
   useEffect(() => {
@@ -80,7 +106,13 @@ function MainLayout() {
   }, [user]);
 
   return (
-    <div className="h-screen overflow-hidden flex bg-[#f8fafc] text-slate-900 font-sans">
+    <div
+      className={`h-screen overflow-hidden flex font-sans ${
+        isExcludedThemeRoute
+          ? 'bg-[#f8fafc] text-slate-900'
+          : `app-theme-scope ${effectiveTheme === 'dark' ? 'dark bg-slate-900 text-slate-200' : 'bg-[#f8fafc] text-slate-900'}`
+      }`}
+    >
       {/* Sidebar Navigation */}
       <Sidebar
         mobileOpen={mobileSidebarOpen}
@@ -89,6 +121,9 @@ function MainLayout() {
         onToggleDesktop={() => setSidebarOpen(prev => !prev)}
         user={user}
         logout={logout}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        isThemeLockedLight={isExcludedThemeRoute}
       />
 
       {/* Main Content Area */}
@@ -97,7 +132,7 @@ function MainLayout() {
         <div className="md:hidden p-3 pb-0 flex items-center justify-between">
           <button
             onClick={() => setMobileSidebarOpen(true)}
-            className="p-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 shadow-2xs cursor-pointer"
+            className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shadow-2xs cursor-pointer"
             title="Show Sidebar"
           >
             <Menu className="w-5 h-5" />

@@ -4,7 +4,9 @@ import {
   ArrowLeftRight, ArrowDownToLine, Activity, CircleDot, Waves, Grid3x3,
   Minimize2, GitCommit, CloudRain, Droplets, Thermometer, Wind, Sprout,
   Sun, Satellite, Target, Radar, Camera, Scan, Ruler, Battery, SunDim,
-  Siren, Cpu, ArrowLeft, ArrowRight, Save
+  Siren, Cpu, ArrowLeft, ArrowRight, Save,
+  AudioWaveform, Cable, Zap, Binary, Timer, Scale, SlidersHorizontal,
+  Radio, Globe, Focus, CircuitBoard, ToggleRight, Minus
 } from 'lucide-react';
 import { getInstrumentTypeMeta } from '../utils/twinSensorHelper';
 
@@ -42,22 +44,14 @@ const ICON_MAP = {
   device: Cpu,
 };
 
-export function InstrumentIcon({ type, size = 'md', variant = 'light' }) {
-  const meta = getInstrumentTypeMeta(type);
-  const Icon = ICON_MAP[meta?.icon || (type === 'device' ? 'device' : 'gauge')] || Gauge;
-  const color = meta?.color || '#475569';
-  const boxCls =
-    size === 'xs'
-      ? 'w-4 h-4 rounded-md'
-      : size === 'sm'
-      ? 'w-6.5 h-6.5 rounded-lg'
-      : 'w-7 h-7 rounded-full';
-  const iconCls =
-    size === 'xs'
-      ? 'w-2.5 h-2.5'
-      : size === 'sm'
-      ? 'w-3.5 h-3.5'
-      : 'w-4 h-4';
+const ICON_SIZE_CLASSES = {
+  xs: { box: 'w-4 h-4 rounded-md', icon: 'w-2.5 h-2.5' },
+  sm: { box: 'w-6 h-6 rounded-lg', icon: 'w-3.5 h-3.5' },
+  md: { box: 'w-7 h-7 rounded-full', icon: 'w-4 h-4' },
+};
+
+function TintedIconBadge({ Icon, color, size = 'md', variant = 'light' }) {
+  const dims = ICON_SIZE_CLASSES[size] || ICON_SIZE_CLASSES.md;
   const customStyle =
     variant === 'badge'
       ? { color, backgroundColor: `${color}30`, borderColor: `${color}66` }
@@ -65,12 +59,51 @@ export function InstrumentIcon({ type, size = 'md', variant = 'light' }) {
 
   return (
     <span
-      className={`${boxCls} inline-flex items-center justify-center border shrink-0`}
+      className={`${dims.box} inline-flex items-center justify-center border shrink-0`}
       style={customStyle}
     >
-      <Icon className={iconCls} />
+      <Icon className={dims.icon} />
     </span>
   );
+}
+
+const INTERFACE_ICON_META = {
+  '': { Icon: Minus, color: '#94a3b8' },
+  'Vibrating wire': { Icon: AudioWaveform, color: '#0284c7' },
+  'RS485 / Modbus': { Icon: Cable, color: '#2563eb' },
+  '4-20 mA': { Icon: Zap, color: '#d97706' },
+  'Digital': { Icon: Binary, color: '#7c3aed' },
+  'Pulse counter': { Icon: Timer, color: '#0891b2' },
+  'Analog': { Icon: Activity, color: '#ec4899' },
+  'SDI-12': { Icon: ArrowLeftRight, color: '#059669' },
+  'Thermistor': { Icon: Thermometer, color: '#dc2626' },
+  'Wheatstone bridge': { Icon: Scale, color: '#ca8a04' },
+  'Potentiometric': { Icon: SlidersHorizontal, color: '#9333ea' },
+  'LoRaWAN': { Icon: Radio, color: '#ea580c' },
+  'Ultrasonic': { Icon: Radar, color: '#0369a1' },
+  'Ethernet / 4G': { Icon: Globe, color: '#4f46e5' },
+  'Optical / RTS': { Icon: Focus, color: '#7e22ce' },
+  'Satellite': { Icon: Satellite, color: '#4338ca' },
+  'I2C': { Icon: CircuitBoard, color: '#16a34a' },
+  'Relay / 4G': { Icon: ToggleRight, color: '#e11d48' },
+};
+
+/** Resolve icon component and accent color for a channel interface type. */
+function getInterfaceMeta(interfaceType) {
+  return INTERFACE_ICON_META[interfaceType || ''] || { Icon: Cpu, color: '#64748b' };
+}
+
+/** Tinted icon badge representing a datalogger channel interface option. */
+export function InterfaceIcon({ type, size = 'sm', variant = 'light' }) {
+  const { Icon, color } = getInterfaceMeta(type);
+  return <TintedIconBadge Icon={Icon} color={color} size={size} variant={variant} />;
+}
+
+export function InstrumentIcon({ type, size = 'md', variant = 'light' }) {
+  const meta = getInstrumentTypeMeta(type);
+  const Icon = ICON_MAP[meta?.icon || (type === 'device' ? 'device' : 'gauge')] || Gauge;
+  const color = meta?.color || '#475569';
+  return <TintedIconBadge Icon={Icon} color={color} size={size} variant={variant} />;
 }
 
 export function InstrumentationHeader({ breadcrumb, title, subtitle, projectContext }) {

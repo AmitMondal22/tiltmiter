@@ -67,15 +67,15 @@ body {
   table td,
   table tr td,
   table td div,
-  table td span:not([class*="bg-"]),
+  table td span:not([class*="bg-"]):not([class*="text-white"]),
   table td p,
   tbody tr td
-):not(.twin-modern-ui *) {
+):not(.twin-modern-ui *):not(button):not(button *):not([class*="text-white"]):not([class*="text-white"] *) {
   color: oklch(44.6% 0.043 257.281) !important;
   font-weight: 500;
 }
 
-:where(table th):not(.twin-modern-ui *) {
+:where(table th):not(.twin-modern-ui *):not([class*="text-white"]):not([class*="text-white"] *) {
   font-weight: 600 !important;
   color: oklch(44.6% 0.043 257.281) !important;
 }

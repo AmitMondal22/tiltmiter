@@ -1,14 +1,17 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  Download, Calendar, Filter, RefreshCw, BarChart2, Activity,
-  ShieldCheck, Thermometer, Zap, Clock, FileSpreadsheet, MapPin,
+  Download, Calendar, Filter, RefreshCw, BarChart2, Activity, Database,
+  ShieldCheck, Thermometer, Zap, Clock, FileSpreadsheet, FileDown, MapPin,
   ChevronLeft, ChevronRight, Layers, CheckCircle2, AlertTriangle, Printer,
   TicketCheck, Wrench, RotateCcw, Image as ImageIcon, Cpu, User
 } from 'lucide-react';
 import { getTelemetryHistory, getReportsAnalytics, getProjects, getSites, getDevices, getTicketsReport, getStructures } from '../api/apiClient';
 import { formatISTDateInput, istDatetimeToUTC, formatFullDateTime, formatTimeString } from '../utils/dateHelper';
+import { exportTelemetryReportPDF, exportTicketsReportPDF } from '../utils/reportPdfExporter';
 
 export default function ReportsPage({ currentDevice }) {
+  const navigate = useNavigate();
   const cardCls = 'rounded-2xl border border-slate-200 bg-white p-4.5 text-slate-800 shadow-xs';
 
   const [projects, setProjects] = useState([]);
@@ -49,6 +52,7 @@ export default function ReportsPage({ currentDevice }) {
   const [ticketLoading, setTicketLoading] = useState(false);
   const [ticketCurrentPage, setTicketCurrentPage] = useState(1);
   const ticketRowsPerPage = 20;
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   // Table pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -430,6 +434,55 @@ export default function ReportsPage({ currentDevice }) {
     window.print();
   };
 
+  const handleExportPDF = async () => {
+    if (reportRows.length === 0) {
+      alert('No telemetry records available to export for the selected date range.');
+      return;
+    }
+    setExportingPdf(true);
+    try {
+      const siteObj = sites.find(s => String(s.id || s.siteId) === String(selectedSite));
+      await exportTelemetryReportPDF({
+        reportRows,
+        stats,
+        selectedDevice,
+        deviceName: activeDeviceObj?.name || '',
+        siteName: selectedSite === 'ALL' ? 'All Sites' : (siteObj?.name || selectedSite),
+        fromDate,
+        toDate,
+        paramCategory,
+      });
+    } catch (err) {
+      console.error('Failed to generate telemetry PDF:', err);
+      alert('Failed to generate PDF report. Please try again.');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const handleExportTicketPDF = async () => {
+    if (ticketRows.length === 0) {
+      alert('No ticket records available to export for the selected date range.');
+      return;
+    }
+    setExportingPdf(true);
+    try {
+      const siteObj = sites.find(s => String(s.id || s.siteId) === String(ticketSite));
+      await exportTicketsReportPDF({
+        ticketRows,
+        ticketSummary,
+        fromDate: ticketFromDate,
+        toDate: ticketToDate,
+        siteName: ticketSite === 'ALL' ? 'All Sites' : (siteObj?.name || ticketSite),
+      });
+    } catch (err) {
+      console.error('Failed to generate tickets PDF:', err);
+      alert('Failed to generate PDF report. Please try again.');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
     // --- Incident Tickets Report Functions ---
   const handleTicketPresetSelect = (preset) => {
     setTicketPreset(preset);
@@ -622,6 +675,14 @@ export default function ReportsPage({ currentDevice }) {
               <TicketCheck className="w-3.5 h-3.5" />
               <span>Tickets & Incidents Report</span>
             </button>
+            <button
+              type="button"
+              onClick={() => navigate('/reports/custom')}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-blue-600 hover:bg-white transition-all cursor-pointer"
+            >
+              <Database className="w-3.5 h-3.5" />
+              <span>Custom Reports</span>
+            </button>
           </div>
 
           <button
@@ -630,6 +691,15 @@ export default function ReportsPage({ currentDevice }) {
           >
             <Printer className="w-3.5 h-3.5 text-slate-500" />
             <span>Print Report</span>
+          </button>
+          <button
+            type="button"
+            disabled={exportingPdf}
+            onClick={reportCategory === 'TELEMETRY' ? handleExportPDF : handleExportTicketPDF}
+            className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer"
+          >
+            {exportingPdf ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />}
+            <span>{exportingPdf ? 'Generating PDF...' : 'Export PDF'}</span>
           </button>
           <button
             onClick={reportCategory === 'TELEMETRY' ? handleExportCSV : handleExportTicketCSV}

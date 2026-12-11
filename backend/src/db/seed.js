@@ -24,9 +24,11 @@ import {
   InstrumentCalibration,
   InstrumentInstallation,
   CommissioningChecklist,
+  CustomReportConfig,
+  CustomReportEntry,
 } from '../models/index.js';
 
-// All 22 PostgreSQL tables managed by the platform
+// All 24 PostgreSQL tables managed by the platform
 export const EXPECTED_TABLES = [
   Partner.getTableName(),
   Plan.getTableName(),
@@ -50,6 +52,8 @@ export const EXPECTED_TABLES = [
   InstrumentCalibration.getTableName(),
   InstrumentInstallation.getTableName(),
   CommissioningChecklist.getTableName(),
+  CustomReportConfig.getTableName(),
+  CustomReportEntry.getTableName(),
 ];
 
 export async function seedDatabase() {

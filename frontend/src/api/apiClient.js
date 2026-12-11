@@ -803,5 +803,54 @@ export async function saveInstrumentCommissioning(id, checks) {
   });
 }
 
+// Custom Scheduled Reports API
+export async function getCustomReports() {
+  return await request('/custom-reports');
+}
+
+export async function getCustomReport(id) {
+  return await request(`/custom-reports/${encodeURIComponent(id)}`);
+}
+
+export async function createCustomReport(data) {
+  return await request('/custom-reports', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateCustomReport(id, data) {
+  return await request(`/custom-reports/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteCustomReport(id) {
+  return await request(`/custom-reports/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getCustomReportRows(id, filters = {}) {
+  const params = new URLSearchParams();
+  if (filters.fromDate) params.append('fromDate', filters.fromDate);
+  if (filters.toDate) params.append('toDate', filters.toDate);
+  if (filters.deviceId) params.append('deviceId', filters.deviceId);
+  if (filters.sensorId) params.append('sensorId', filters.sensorId);
+  if (filters.page) params.append('page', String(filters.page));
+  if (filters.limit) params.append('limit', String(filters.limit));
+  if (filters.all) params.append('all', 'true');
+  const q = params.toString() ? `?${params.toString()}` : '';
+  return await request(`/custom-reports/${encodeURIComponent(id)}/rows${q}`);
+}
+
+export async function collectCustomReportSnapshot(id) {
+  return await request(`/custom-reports/${encodeURIComponent(id)}/collect`, {
+    method: 'POST',
+  });
+}
+
+
 
 

@@ -25,6 +25,7 @@ import { telemetryRoutes } from './modules/telemetry/telemetry.routes.js';
 import { ingestionRoutes } from './modules/ingestion/ingestion.routes.js';
 import { alarmsRoutes } from './modules/alarms/alarms.routes.js';
 import { reportsRoutes } from './modules/reports/reports.routes.js';
+import { customReportsRoutes } from './modules/reports/customReports.routes.js';
 import { subscriptionsRoutes } from './modules/subscriptions/subscriptions.routes.js';
 import { incidentsRoutes } from './modules/incidents/incidents.routes.js';
 import { maintenanceRoutes } from './modules/maintenance/maintenance.routes.js';
@@ -33,6 +34,7 @@ import { notificationsRoutes } from './modules/notifications/notifications.route
 import { digitalTwinsRoutes } from './modules/digital-twins/digitalTwins.routes.js';
 import { instrumentationRoutes } from './modules/instrumentation/instrumentation.routes.js';
 import { startTelemetrySimulator, stopTelemetrySimulator } from './services/telemetrySimulatorService.js';
+import { startCustomReportScheduler, stopCustomReportScheduler } from './services/customReportSchedulerService.js';
 import './services/threadPool.js'; // Initialize Worker Thread pool for heavy CPU/math operations
 
 dotenv.config();
@@ -73,8 +75,9 @@ if (cluster.isPrimary && CLUSTER_ENABLED && WORKERS_COUNT > 1) {
     await seedDatabase();
   }
 
-  // Start 16-minute silence watchdog simulator as singleton in primary process
+  // Start 16-minute silence watchdog simulator & custom report daily scheduler as singletons in primary process
   startTelemetrySimulator();
+  startCustomReportScheduler();
 
   function setupWorkerIPC(worker) {
     worker.on('message', (msg) => {
@@ -107,6 +110,7 @@ if (cluster.isPrimary && CLUSTER_ENABLED && WORKERS_COUNT > 1) {
   const closePrimaryGracefully = async (signal) => {
     console.log(`\n[Primary PID ${process.pid}] Received ${signal}. Terminating all workers cleanly...`);
     stopTelemetrySimulator();
+    stopCustomReportScheduler();
     for (const id in cluster.workers) {
       const w = cluster.workers[id];
       if (w) w.process.kill(signal);
@@ -138,6 +142,7 @@ async function startWorker() {
         await seedDatabase();
       }
       startTelemetrySimulator();
+      startCustomReportScheduler();
     } else {
       // In clustered worker, initialize sequelize connection pool for this process
       await initSequelize();
@@ -235,6 +240,7 @@ async function startWorker() {
     await fastify.register(ingestionRoutes);
     await fastify.register(alarmsRoutes);
     await fastify.register(reportsRoutes);
+    await fastify.register(customReportsRoutes);
     await fastify.register(subscriptionsRoutes);
     await fastify.register(incidentsRoutes);
     await fastify.register(maintenanceRoutes);
@@ -261,7 +267,10 @@ async function startWorker() {
     const closeWorker = async (signal) => {
       console.log(`[${workerTag}] Closing on ${signal}...`);
       try {
-        if (!isWorkerThread) stopTelemetrySimulator();
+        if (!isWorkerThread) {
+          stopTelemetrySimulator();
+          stopCustomReportScheduler();
+        }
         await fastify.close();
         await sequelize.close().catch(() => {});
       } catch (err) {

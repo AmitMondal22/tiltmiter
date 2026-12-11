@@ -25,6 +25,9 @@ const DeviceDetailPage = lazy(() => import('./pages/DeviceDetailPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const TrendsPage = lazy(() => import('./pages/TrendsPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
+const CustomReportsListPage = lazy(() => import('./pages/CustomReportsListPage'));
+const CustomReportBuilderPage = lazy(() => import('./pages/CustomReportBuilderPage'));
+const CustomReportViewerPage = lazy(() => import('./pages/CustomReportViewerPage'));
 const AlarmsPage = lazy(() => import('./pages/AlarmsPage'));
 const TicketsPage = lazy(() => import('./pages/TicketsPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
@@ -108,11 +111,10 @@ function MainLayout() {
 
   return (
     <div
-      className={`h-screen overflow-hidden flex font-sans ${
-        isExcludedThemeRoute
+      className={`h-screen overflow-hidden flex font-sans ${isExcludedThemeRoute
           ? 'bg-[#f8fafc] text-slate-900'
           : `app-theme-scope ${effectiveTheme === 'dark' ? 'dark bg-slate-900 text-slate-200' : 'bg-[#f8fafc] text-slate-900'}`
-      }`}
+        }`}
     >
       {/* Sidebar Navigation */}
       <Sidebar
@@ -168,7 +170,13 @@ function MainLayout() {
               <Route path="/users" element={<UsersPage isDark={false} />} />
               <Route path="/trends" element={<TrendsPage isDark={false} />} />
               <Route path="/history" element={<TrendsPage isDark={false} />} />
+
               <Route path="/reports" element={<ReportsPage currentDevice={currentDevice} isDark={false} />} />
+              <Route path="/reports/custom" element={<CustomReportsListPage />} />
+              <Route path="/reports/custom/new" element={<CustomReportBuilderPage />} />
+              <Route path="/reports/custom/:id/edit" element={<CustomReportBuilderPage />} />
+              <Route path="/reports/custom/:id" element={<CustomReportViewerPage />} />
+
               <Route path="/alarms" element={<AlarmsPage isDark={false} />} />
               <Route path="/alerts" element={<AlarmsPage isDark={false} />} />
               <Route path="/tickets" element={<TicketsPage />} />

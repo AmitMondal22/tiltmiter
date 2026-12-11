@@ -12,6 +12,8 @@ import {
   Users,
   BarChart2,
   FileText,
+  FileSpreadsheet,
+  Database,
   Bell,
   TicketCheck,
   Settings,
@@ -74,11 +76,24 @@ const INSTRUMENTATION_SECTION = {
   ],
 };
 
-const BOTTOM_NAV_ITEMS = [
+const MID_NAV_ITEMS = [
   { id: 'assets', path: '/structures', label: 'Assets', icon: Layers },
   { id: 'users', path: '/users', label: 'Manage Users', icon: Users, minRole: 'ORG_ADMIN' },
   { id: 'trends', path: '/trends', label: 'Historical Data', icon: BarChart2 },
-  { id: 'reports', path: '/reports', label: 'Reports', icon: FileText },
+];
+
+const REPORTS_SECTION = {
+  id: 'reports-section',
+  label: 'Reports',
+  icon: FileText,
+  items: [
+    { id: 'reports-standard', path: '/reports', label: 'Telemetry & Tickets', icon: FileSpreadsheet },
+    { id: 'reports-custom-list', path: '/reports/custom', label: 'Custom Report Tables', icon: Database },
+    { id: 'reports-custom-new', path: '/reports/custom/new', label: 'Create Custom Report', icon: PlusSquare },
+  ],
+};
+
+const BOTTOM_NAV_ITEMS = [
   { id: 'alarms', path: '/alarms', label: 'Alert & Notifications', icon: Bell, badge: '5' },
   { id: 'tickets', path: '/tickets', label: 'Tickets & Incidents', icon: TicketCheck },
   { id: 'settings', path: '/settings', label: 'Settings', icon: Settings },
@@ -100,6 +115,7 @@ export default function Sidebar({
   const [projectSiteOpen, setProjectSiteOpen] = useState(true);
   const [devicesOpen, setDevicesOpen] = useState(true);
   const [instrumentationOpen, setInstrumentationOpen] = useState(true);
+  const [reportsOpen, setReportsOpen] = useState(true);
 
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
   const isOrgAdmin = user?.role === 'ORG_ADMIN';
@@ -147,7 +163,9 @@ export default function Sidebar({
     (item.path === '/devices/configuration' && location.pathname.startsWith('/devices/configuration')) ||
     (item.path.startsWith('/instrumentation/') && location.pathname.startsWith(item.path)) ||
     (item.path === '/trends' && (location.pathname.startsWith('/trends') || location.pathname.startsWith('/history'))) ||
-    (item.path === '/reports' && location.pathname.startsWith('/reports')) ||
+    (item.path === '/reports' && location.pathname === '/reports') ||
+    (item.path === '/reports/custom/new' && location.pathname === '/reports/custom/new') ||
+    (item.path === '/reports/custom' && (location.pathname === '/reports/custom' || (location.pathname.startsWith('/reports/custom/') && location.pathname !== '/reports/custom/new'))) ||
     (item.path === '/alarms' && (location.pathname.startsWith('/alarms') || location.pathname.startsWith('/alerts'))) ||
     (item.path === '/tickets' && (location.pathname.startsWith('/tickets') || location.pathname.startsWith('/incidents'))) ||
     (item.path === '/users' && location.pathname.startsWith('/users')) ||
@@ -157,6 +175,7 @@ export default function Sidebar({
   const projectSiteHasActive = PROJECT_SITE_SECTION.items.some(isItemActive);
   const devicesHasActive = DEVICES_SECTION.items.some(isItemActive);
   const instrumentationHasActive = INSTRUMENTATION_SECTION.items.some(isItemActive);
+  const reportsHasActive = REPORTS_SECTION.items.some(isItemActive);
 
   const renderNavButton = (item, nested = false) => {
     const Icon = item.icon;
@@ -338,6 +357,37 @@ export default function Sidebar({
                 {instrumentationOpen && (
                   <div className="space-y-0.5 pt-0.5">
                     {INSTRUMENTATION_SECTION.items.map(item => renderNavButton(item, true))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {MID_NAV_ITEMS.filter(canAccess).map(item => renderNavButton(item))}
+
+          {/* Reports Section (/reports, /reports/custom, /reports/custom/new) */}
+          <div className="pt-1 pb-1">
+            {isCompact ? (
+              <div className="border-y border-slate-100 py-1.5 my-1 space-y-1" title="Reports">
+                {REPORTS_SECTION.items.map(item => renderNavButton(item))}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-1 space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => setReportsOpen(prev => !prev)}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${reportsHasActive ? 'text-blue-600 bg-blue-50/70 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+                    }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <REPORTS_SECTION.icon className={`w-4 h-4 ${reportsHasActive ? 'text-blue-600' : 'text-slate-500'}`} />
+                    <span>{REPORTS_SECTION.label}</span>
+                  </span>
+                  {reportsOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                </button>
+                {reportsOpen && (
+                  <div className="space-y-0.5 pt-0.5">
+                    {REPORTS_SECTION.items.map(item => renderNavButton(item, true))}
                   </div>
                 )}
               </div>

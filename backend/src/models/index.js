@@ -20,6 +20,8 @@ import { DataloggerChannel } from './DataloggerChannel.js';
 import { InstrumentCalibration } from './InstrumentCalibration.js';
 import { InstrumentInstallation } from './InstrumentInstallation.js';
 import { CommissioningChecklist } from './CommissioningChecklist.js';
+import { CustomReportConfig } from './CustomReportConfig.js';
+import { CustomReportEntry } from './CustomReportEntry.js';
 
 // Multi-Tenant Partner & Reseller Hierarchy
 Partner.hasMany(Organization, { foreignKey: 'partnerId' });
@@ -142,6 +144,10 @@ InstrumentInstallation.belongsTo(Instrument, { foreignKey: 'instrumentId' });
 Instrument.hasMany(CommissioningChecklist, { as: 'commissioningChecks', foreignKey: 'instrumentId', onDelete: 'CASCADE' });
 CommissioningChecklist.belongsTo(Instrument, { foreignKey: 'instrumentId' });
 
+// Custom Scheduled Reports Associations
+CustomReportConfig.hasMany(CustomReportEntry, { as: 'entries', foreignKey: 'configId', onDelete: 'CASCADE', constraints: false });
+CustomReportEntry.belongsTo(CustomReportConfig, { foreignKey: 'configId', constraints: false });
+
 export {
   Partner,
   Plan,
@@ -165,4 +171,6 @@ export {
   InstrumentCalibration,
   InstrumentInstallation,
   CommissioningChecklist,
+  CustomReportConfig,
+  CustomReportEntry,
 };

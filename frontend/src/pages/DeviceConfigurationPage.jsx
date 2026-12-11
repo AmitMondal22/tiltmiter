@@ -189,7 +189,7 @@ export default function DeviceConfigurationPage() {
             <button
               type="button"
               onClick={() => navigate(`/devices/${selectedDevice.id}`)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition-colors cursor-pointer"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Open Device Dashboard</span>

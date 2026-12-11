@@ -544,7 +544,7 @@ export default function AssetsMapView({
             <button
               onClick={() => setColorMode('TYPE')}
               className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all cursor-pointer ${
-                colorMode === 'TYPE' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                colorMode === 'TYPE' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Color by Type
@@ -552,7 +552,7 @@ export default function AssetsMapView({
             <button
               onClick={() => setColorMode('DISPLACEMENT')}
               className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all cursor-pointer ${
-                colorMode === 'DISPLACEMENT' ? 'bg-purple-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                colorMode === 'DISPLACEMENT' ? 'bg-sky-600 text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Color by Displacement
@@ -576,7 +576,7 @@ export default function AssetsMapView({
             onClick={() => setMapType(mapType === 'street' ? 'satellite' : 'street')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold shadow-2xs transition-all cursor-pointer ${
               mapType === 'satellite'
-                ? 'bg-purple-600 text-white border-purple-500'
+                ? 'bg-blue-600 text-white border-blue-600'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
             }`}
           >
@@ -673,9 +673,9 @@ export default function AssetsMapView({
                         {Number(selectedDevice.totalDisplacement || 0.18).toFixed(2)} mm
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-purple-50 border border-purple-100">
-                      <div className="text-[10px] text-purple-600 font-bold">Resultant Tilt</div>
-                      <div className="text-base font-bold text-purple-900 font-mono mt-0.5">
+                    <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-100">
+                      <div className="text-[10px] text-sky-600 font-bold">Resultant Tilt</div>
+                      <div className="text-base font-bold text-sky-900 font-mono mt-0.5">
                         {Number(selectedDevice.resultantTilt || 0.22).toFixed(2)}°
                       </div>
                     </div>
@@ -774,7 +774,7 @@ export default function AssetsMapView({
               ) : (
                 <button
                   onClick={() => handleAssetSelect(selectedAsset)}
-                  className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
                 >
                   <Compass className="w-3.5 h-3.5" />
                   <span>Focus Asset Area</span>

@@ -1790,10 +1790,10 @@ export default function LocationMapView({
         }
 
         const sitePopupHtml = `
-          <div style="font-family: system-ui, sans-serif; padding: 4px 6px; min-width: 170px; color: #0f172a;">
-            <div style="font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #2563eb; margin-bottom: 2px;">Location</div>
-            <div style="font-weight: 800; font-size: 13px; color: #0f172a;">${site.name}</div>
-            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">${siteDevices.length} Assigned Device${siteDevices.length === 1 ? '' : 's'}</div>
+          <div style="font-family: system-ui, sans-serif; padding: 4px 6px; min-width: 170px;">
+            <div style="font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #3b82f6; margin-bottom: 2px;">Location</div>
+            <div class="map-popup-title" style="font-weight: 800; font-size: 13px;">${site.name}</div>
+            <div class="map-popup-meta" style="font-size: 11px; margin-top: 2px;">${siteDevices.length} Assigned Device${siteDevices.length === 1 ? '' : 's'}</div>
           </div>
         `;
         const sitePopup = new maplibregl.Popup({
@@ -1886,11 +1886,11 @@ export default function LocationMapView({
         }
 
         const stPopupHtml = `
-          <div style="font-family: system-ui, sans-serif; padding: 4px 6px; min-width: 170px; color: #0f172a;">
-            <div style="font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #7c3aed; margin-bottom: 2px;">Structural Asset</div>
-            <div style="font-weight: 800; font-size: 13px; color: #0f172a;">${stName}</div>
-            ${st.type ? `<div style="font-size: 11px; color: #475569; margin-top: 1px;">Type: ${st.type}</div>` : ''}
-            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">${stDevices.length} Assigned Device${stDevices.length === 1 ? '' : 's'}</div>
+          <div style="font-family: system-ui, sans-serif; padding: 4px 6px; min-width: 170px;">
+            <div style="font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #3b82f6; margin-bottom: 2px;">Structural Asset</div>
+            <div class="map-popup-title" style="font-weight: 800; font-size: 13px;">${stName}</div>
+            ${st.type ? `<div class="map-popup-meta" style="font-size: 11px; margin-top: 1px;">Type: ${st.type}</div>` : ''}
+            <div class="map-popup-meta" style="font-size: 11px; margin-top: 2px;">${stDevices.length} Assigned Device${stDevices.length === 1 ? '' : 's'}</div>
           </div>
         `;
         const stPopup = new maplibregl.Popup({

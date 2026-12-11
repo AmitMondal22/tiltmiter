@@ -43,7 +43,7 @@ export default function TestingCommissioningPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-4 font-sans">
+    <div className="space-y-4 font-sans">
       <InstrumentationHeader
         breadcrumb="Instrumentation / Testing & Commissioning"
         title="Testing & Commissioning"

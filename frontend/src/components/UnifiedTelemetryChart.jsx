@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ResponsiveContainer,
   LineChart,
@@ -22,6 +22,12 @@ const METRIC_OPTIONS = [
   { id: 'temperature', label: 'Temperature (°C)', unit: '°C' },
 ];
 
+const HEALTH_METRIC_OPTIONS = [
+  { id: 'temperature', label: 'Enclosure Temperature (°C)', unit: '°C' },
+  { id: 'battery', label: 'Battery Voltage (V)', unit: 'V' },
+  { id: 'signal', label: 'Signal Strength (CSQ)', unit: '' },
+];
+
 const CHART_TYPES = [
   { id: 'line', label: 'Line' },
   { id: 'area', label: 'Area' },
@@ -34,8 +40,11 @@ const parseNum = (v) => {
   return !isNaN(n) ? Number(n.toFixed(3)) : null;
 };
 
-export default function UnifiedTelemetryChart({ telemetryHistory = [], loading = false }) {
-  const [metric, setMetric] = useState('tilt');
+export default function UnifiedTelemetryChart({ telemetryHistory = [], loading = false, deviceCategory = 'Standalone device' }) {
+  const isHealthFocused = deviceCategory === 'Datalogger' || deviceCategory === 'Gateway';
+  const availableMetrics = isHealthFocused ? HEALTH_METRIC_OPTIONS : METRIC_OPTIONS;
+
+  const [metric, setMetric] = useState(isHealthFocused ? 'temperature' : 'tilt');
   const [chartType, setChartType] = useState('line');
   const [thickness, setThickness] = useState(2);
   const [showDots, setShowDots] = useState(true);
@@ -43,7 +52,13 @@ export default function UnifiedTelemetryChart({ telemetryHistory = [], loading =
   const [colorSecondary, setColorSecondary] = useState('#10b981');
   const [colorTertiary, setColorTertiary] = useState('#8b5cf6');
 
-  const activeMetric = METRIC_OPTIONS.find(m => m.id === metric) || METRIC_OPTIONS[0];
+  useEffect(() => {
+    if (!availableMetrics.some(m => m.id === metric)) {
+      setMetric(availableMetrics[0].id);
+    }
+  }, [deviceCategory]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const activeMetric = availableMetrics.find(m => m.id === metric) || availableMetrics[0];
 
   const chartData = useMemo(() => {
     if (!Array.isArray(telemetryHistory) || telemetryHistory.length === 0) return [];
@@ -76,7 +91,19 @@ export default function UnifiedTelemetryChart({ telemetryHistory = [], loading =
           return { timeLabel, fullTime, s1: x, s2: y, s3: z };
         }
 
-        const temp = parseNum(pt.environment?.temperature_c ?? pt.temperature ?? pt.temp);
+        if (metric === 'battery') {
+          const batt = parseNum(pt.batteryVoltage ?? pt.power?.batteryVoltage ?? pt.battery);
+          if (batt === null) return null;
+          return { timeLabel, fullTime, s1: batt };
+        }
+
+        if (metric === 'signal') {
+          const sig = parseNum(pt.network?.csq ?? pt.csq ?? pt.signalStrength ?? pt.signal);
+          if (sig === null) return null;
+          return { timeLabel, fullTime, s1: sig };
+        }
+
+        const temp = parseNum(pt.environment?.temperature_c ?? pt.environment?.temperature ?? pt.temperature ?? pt.temp);
         if (temp === null) return null;
         return { timeLabel, fullTime, s1: temp };
       })
@@ -102,6 +129,12 @@ export default function UnifiedTelemetryChart({ telemetryHistory = [], loading =
         { key: 's2', name: 'Acc Y (g)', color: colorSecondary },
         { key: 's3', name: 'Acc Z (g)', color: colorTertiary },
       ];
+    }
+    if (metric === 'battery') {
+      return [{ key: 's1', name: 'Battery (V)', color: colorPrimary }];
+    }
+    if (metric === 'signal') {
+      return [{ key: 's1', name: 'Signal (CSQ)', color: colorSecondary }];
     }
     return [{ key: 's1', name: 'Temperature (°C)', color: colorPrimary }];
   }, [metric, colorPrimary, colorSecondary, colorTertiary]);
@@ -202,7 +235,7 @@ export default function UnifiedTelemetryChart({ telemetryHistory = [], loading =
             onChange={(e) => setMetric(e.target.value)}
             className="h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
           >
-            {METRIC_OPTIONS.map((opt) => (
+            {availableMetrics.map((opt) => (
               <option key={opt.id} value={opt.id}>
                 {opt.label}
               </option>

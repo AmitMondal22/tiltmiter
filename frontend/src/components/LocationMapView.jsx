@@ -2,7 +2,22 @@ import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { renderToString } from 'react-dom/server';
 import { useNavigate } from 'react-router-dom';
 import * as maplibregl from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
+
+if (typeof maplibregl.setWorkerUrl === 'function' && maplibreWorkerUrl) {
+  maplibregl.setWorkerUrl(maplibreWorkerUrl);
+}
+
+const isValidLatLng = (lat, lng) =>
+  typeof lat === 'number' &&
+  typeof lng === 'number' &&
+  Number.isFinite(lat) &&
+  Number.isFinite(lng) &&
+  lat >= -90 &&
+  lat <= 90 &&
+  lng >= -180 &&
+  lng <= 180;
 import {
   MapPin, Cpu, Radio, Battery, Signal, Layers, Search, Filter,
   Navigation, ExternalLink, ChevronLeft, ChevronRight, Activity, ShieldCheck,
@@ -639,18 +654,18 @@ export default function LocationMapView({
     const validDevs = siteDevices.filter(d => {
       const dLat = parseFloat(d.latitude);
       const dLng = parseFloat(d.longitude);
-      return !isNaN(dLat) && !isNaN(dLng) && dLat !== 0 && dLng !== 0;
+      return isValidLatLng(dLat, dLng) && dLat !== 0 && dLng !== 0;
     });
 
-    const isDefaultCoords = (Math.abs(lat - 22.5726) < 0.001 && Math.abs(lng - 88.3639) < 0.001);
+    const isDefaultCoords = isValidLatLng(lat, lng) && (Math.abs(lat - 22.5726) < 0.001 && Math.abs(lng - 88.3639) < 0.001);
 
-    if ((isNaN(lat) || isNaN(lng) || lat === 0 || lng === 0 || isDefaultCoords) && validDevs.length > 0) {
+    if ((!isValidLatLng(lat, lng) || lat === 0 || lng === 0 || isDefaultCoords) && validDevs.length > 0) {
       const avgLat = validDevs.reduce((sum, d) => sum + parseFloat(d.latitude), 0) / validDevs.length;
       const avgLng = validDevs.reduce((sum, d) => sum + parseFloat(d.longitude), 0) / validDevs.length;
       return [avgLng, avgLat];
     }
 
-    if (isNaN(lat) || isNaN(lng)) {
+    if (!isValidLatLng(lat, lng)) {
       if (validDevs.length > 0) {
         return [parseFloat(validDevs[0].longitude), parseFloat(validDevs[0].latitude)];
       }
@@ -854,7 +869,7 @@ export default function LocationMapView({
     const map = mapInstanceRef.current;
     if (!map) return;
 
-    map.setStyle(MAP_STYLES[mapType].style);
+    map.setStyle(MAP_STYLES[mapType].style, { diff: false });
     map.once('style.load', () => {
       try {
         if (typeof map.setProjection === 'function') {
@@ -928,7 +943,7 @@ export default function LocationMapView({
 
     let lat = parseFloat(dev.latitude);
     let lng = parseFloat(dev.longitude);
-    const hasValidCoords = !isNaN(lat) && !isNaN(lng) && !(Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001);
+    const hasValidCoords = isValidLatLng(lat, lng) && !(Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001);
 
     if (!hasValidCoords) {
       const parentSite = sites.find(s => s.id === dev.siteId || s.siteId === dev.siteId);
@@ -1575,7 +1590,7 @@ export default function LocationMapView({
     filteredSites.forEach(site => {
       const [lng, lat] = getSiteCoordinates(site);
 
-      if (!isNaN(lat) && !isNaN(lng)) {
+      if (isValidLatLng(lat, lng)) {
         bounds.extend([lng, lat]);
         hasCoords = true;
 
@@ -1669,7 +1684,7 @@ export default function LocationMapView({
         }
       }
 
-      if (!isNaN(lat) && !isNaN(lng)) {
+      if (isValidLatLng(lat, lng)) {
         bounds.extend([lng, lat]);
         hasCoords = true;
 
@@ -1744,7 +1759,7 @@ export default function LocationMapView({
     // 2. Hardware Device Markers with Fixed Sub-pixel Anchor
     filteredDevices.forEach(dev => {
       const [lng, lat] = getDeviceCoordinates(dev);
-      if (isNaN(lat) || isNaN(lng)) return;
+      if (!isValidLatLng(lat, lng)) return;
 
       bounds.extend([lng, lat]);
       hasCoords = true;
@@ -1888,11 +1903,11 @@ export default function LocationMapView({
         const bounds = new maplibregl.LngLatBounds();
         sites.forEach(s => {
           const [sLng, sLat] = getSiteCoordinates(s);
-          if (!isNaN(sLng) && !isNaN(sLat)) bounds.extend([sLng, sLat]);
+          if (isValidLatLng(sLat, sLng)) bounds.extend([sLng, sLat]);
         });
         devices.filter(d => Boolean(d.siteId || d.structureId)).forEach(d => {
           const [dLng, dLat] = getDeviceCoordinates(d);
-          if (!isNaN(dLng) && !isNaN(dLat)) bounds.extend([dLng, dLat]);
+          if (isValidLatLng(dLat, dLng)) bounds.extend([dLng, dLat]);
         });
         if (!bounds.isEmpty()) {
           map.fitBounds(bounds, { padding: 80, maxZoom: 14.5 });

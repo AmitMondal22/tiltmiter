@@ -1,6 +1,6 @@
 import pkg from 'sequelize';
 const { Op } = pkg;
-import { Device, TelemetryRecord } from '../models/index.js';
+import { Device, TelemetryRecord, DataloggerChannel, Instrument, InstrumentCalibration } from '../models/index.js';
 import { processAndSaveTelemetry } from '../modules/ingestion/ingestion.service.js';
 
 // Configuration: 16-minute silence threshold
@@ -11,6 +11,79 @@ const CHECK_INTERVAL_MS = parseInt(process.env.TELEMETRY_CHECK_INTERVAL_MS || '6
 let simulatorIntervalTimer = null;
 let simulatorStartupTimer = null;
 let isCheckingOverdue = false;
+
+/**
+ * Builds mapped Instrument / DataloggerChannel sensor packets for a Datalogger device,
+ * preserving any existing packets verbatim and repeating each instrument's last known
+ * (or calibrated baseline) measurement without inventing random data.
+ */
+async function buildDataloggerSensorPackets(deviceId, existingRawSensors = []) {
+  const channels = await DataloggerChannel.findAll({
+    where: { dataloggerDeviceId: deviceId },
+    raw: true,
+  }).catch(() => []);
+
+  const channelByInstId = new Map();
+  const mappedInstIds = [];
+  for (const ch of channels) {
+    if (ch.instrumentId && String(ch.instrumentId).trim() !== '' && ch.instrumentId !== 'Unassigned') {
+      const key = String(ch.instrumentId).trim();
+      channelByInstId.set(key.toUpperCase(), ch);
+      mappedInstIds.push(key);
+    }
+  }
+
+  const instruments = await Instrument.findAll({
+    where: {
+      [Op.or]: [
+        { associatedDeviceId: deviceId },
+        ...(mappedInstIds.length > 0 ? [{ id: { [Op.in]: mappedInstIds } }] : []),
+      ],
+    },
+    include: [{ model: InstrumentCalibration, as: 'calibration' }],
+  }).catch(() => []);
+
+  if (!instruments || instruments.length === 0) return null;
+
+  const existingPackets = Array.isArray(existingRawSensors) ? [...existingRawSensors] : [];
+  const seenInstIds = new Set(
+    existingPackets
+      .map(p => String(p?.instrumentId || p?.sensorId || p?.id || '').toUpperCase())
+      .filter(Boolean)
+  );
+
+  for (const inst of instruments) {
+    const upperId = String(inst.id).toUpperCase();
+    if (seenInstIds.has(upperId)) continue;
+
+    const ch = channelByInstId.get(upperId);
+    const cal = inst.calibration;
+    const unit = inst.lastUnit || cal?.engineeringUnit || inst.thresholds?.unit || 'units';
+    const rawUnit = inst.lastRawUnit || cal?.rawUnit || 'Hz';
+    const zeroRaw = cal?.zeroReading !== undefined && cal?.zeroReading !== null ? parseFloat(cal.zeroReading) : null;
+    const rawVal = inst.lastRawValue !== null && inst.lastRawValue !== undefined
+      ? Number(inst.lastRawValue)
+      : (!isNaN(zeroRaw) && zeroRaw !== null ? zeroRaw : 0.0);
+    const engVal = inst.lastValue !== null && inst.lastValue !== undefined
+      ? Number(inst.lastValue)
+      : 0.0;
+
+    existingPackets.push({
+      ...(ch?.channelCode ? { channelCode: ch.channelCode } : {}),
+      ...(ch?.interfaceType ? { interfaceType: ch.interfaceType } : {}),
+      instrumentId: inst.id,
+      instrumentType: inst.instrumentType,
+      value: engVal,
+      rawValue: rawVal,
+      unit,
+      rawUnit,
+      alarmActive: Boolean(inst.alarmActive),
+    });
+    seenInstIds.add(upperId);
+  }
+
+  return existingPackets.length > 0 ? existingPackets : null;
+}
 
 /**
  * Checks all active devices and repeats the last known telemetry for any device
@@ -178,7 +251,18 @@ export async function checkAndSimulateOverdueDevices() {
           };
         }
 
-        // 5. Store cleanly into PostgreSQL, update in-memory ring buffer, evaluate alerts, and broadcast
+        // 5. Attach mapped channel/sensor packets for Datalogger devices (repeats last known or baseline readings)
+        const isDatalogger =
+          device.category === 'Datalogger' ||
+          String(device.deviceModel || '').toUpperCase().startsWith('GNX-');
+        if (isDatalogger) {
+          const mergedSensors = await buildDataloggerSensorPackets(devId, simulatedPayload.sensors);
+          if (mergedSensors) {
+            simulatedPayload.sensors = mergedSensors;
+          }
+        }
+
+        // 6. Store cleanly into PostgreSQL, update in-memory ring buffer, evaluate alerts, and broadcast
         await processAndSaveTelemetry(simulatedPayload, { deviceId: devId });
       } catch (devErr) {
         console.error(`[Telemetry Simulator Error] Failed to process device ${device.id}:`, devErr.message);

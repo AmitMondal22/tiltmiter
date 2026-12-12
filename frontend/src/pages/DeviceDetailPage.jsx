@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import L from 'leaflet';
 import {
   ArrowLeft, Battery, Signal, Sliders, Calendar,
-  Download, RefreshCw, Layers, ShieldCheck, Activity,
+  Download, FileText, RefreshCw, Layers, ShieldCheck, Activity,
   CheckCircle2, AlertTriangle, Radio, Clock, MapPin,
   Compass, Zap, Thermometer, Search, Bed, Crosshair, Database, Settings, Move, X,
   ShieldAlert, Camera, Image as ImageIcon, Upload, Trash2, ExternalLink, Edit, Maximize2, Minimize2, Target,
@@ -15,7 +15,7 @@ import { formatISTDatetimeLocal, istDatetimeToUTC, formatFullDateTime, formatTim
 import { formatLatLngPair, getStoredCoordFormat, setStoredCoordFormat } from '../utils/coordinateHelper';
 import UnifiedTelemetryChart from '../components/UnifiedTelemetryChart';
 // 1. Interactive OpenStreetMap Component for Device Location (Small size with Full Screen Modal)
-function DeviceLocationMap({ device, deviceId, d }) {
+function DeviceLocationMap({ device, deviceId, d, relatedSensors = [] }) {
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const fullMapRef = useRef(null);
@@ -26,6 +26,81 @@ function DeviceLocationMap({ device, deviceId, d }) {
   const lat = parseFloat(device?.latitude ?? d?.latitude ?? 22.5726);
   const lng = parseFloat(device?.longitude ?? d?.longitude ?? 88.3639);
   const hasCustomCoords = Boolean(device?.latitude && device?.longitude);
+
+  const sensorMarkers = useMemo(() => {
+    if (!Array.isArray(relatedSensors)) return [];
+    return relatedSensors
+      .map((s) => {
+        const sLat = parseFloat(s.latitude ?? s.installation?.latitude);
+        const sLng = parseFloat(s.longitude ?? s.installation?.longitude);
+        if (!Number.isFinite(sLat) || !Number.isFinite(sLng)) return null;
+        return {
+          id: s.id,
+          instrumentType: s.instrumentType || 'Sensor',
+          channelCode: s.channelCode || '',
+          lastValue: s.lastValue ?? null,
+          lastUnit: s.lastUnit || '',
+          alarmActive: Boolean(s.alarmActive),
+          lat: sLat,
+          lng: sLng,
+        };
+      })
+      .filter(Boolean);
+  }, [relatedSensors]);
+
+  const addSensorPinsAndFit = (map, isLarge = false) => {
+    if (!sensorMarkers.length) return;
+    const boundsPoints = [[lat, lng]];
+    sensorMarkers.forEach((sm) => {
+      boundsPoints.push([sm.lat, sm.lng]);
+      L.polyline([[lat, lng], [sm.lat, sm.lng]], {
+        color: '#3b82f6',
+        weight: isLarge ? 2 : 1.5,
+        dashArray: '5 5',
+        opacity: 0.65,
+      }).addTo(map);
+
+      const pinBg = sm.alarmActive ? '#dc2626' : '#10b981';
+      const size = isLarge ? 22 : 16;
+      const sensorIcon = L.divIcon({
+        className: 'custom-sensor-marker',
+        html: `
+          <div style="width: ${size}px; height: ${size}px; transform: rotate(45deg); border-radius: 4px; background: ${pinBg}; border: 2px solid #ffffff; box-shadow: 0 3px 8px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center;">
+            <div style="width: ${isLarge ? 6 : 4}px; height: ${isLarge ? 6 : 4}px; border-radius: 999px; background: #ffffff;"></div>
+          </div>
+        `,
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+      });
+
+      const readingStr =
+        sm.lastValue !== null && sm.lastValue !== undefined
+          ? `${Number(sm.lastValue).toFixed(2)}${sm.lastUnit ? ` ${sm.lastUnit}` : ''}`
+          : '--';
+
+      const sMarker = L.marker([sm.lat, sm.lng], { icon: sensorIcon }).addTo(map);
+      sMarker.bindTooltip(
+        `${sm.id}${sm.lastValue !== null && sm.lastValue !== undefined ? ` · ${readingStr}` : ''}`,
+        { direction: 'top', offset: [0, -8] }
+      );
+      sMarker.bindPopup(`
+        <div style="padding: 4px; font-family: inherit;">
+          <div style="font-weight: 700; font-size: ${isLarge ? 13 : 12}px; color: #0f172a; margin-bottom: 3px;">${sm.id} (${sm.instrumentType})</div>
+          ${sm.channelCode ? `<div style="font-size: 11px; color: #475569;"><b>Channel:</b> ${sm.channelCode}</div>` : ''}
+          <div style="font-size: 11px; color: #0284c7;"><b>Reading:</b> ${readingStr}</div>
+          <div style="font-size: 11px; color: #64748b; margin-top: 2px;">${sm.lat.toFixed(5)}°, ${sm.lng.toFixed(5)}°</div>
+        </div>
+      `);
+    });
+
+    const bounds = L.latLngBounds(boundsPoints);
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, {
+        padding: isLarge ? [50, 50] : [26, 26],
+        maxZoom: isLarge ? 16 : 14,
+      });
+    }
+  };
 
   // Small inline map
   useEffect(() => {
@@ -60,9 +135,14 @@ function DeviceLocationMap({ device, deviceId, d }) {
 
     const marker = L.marker([lat, lng], { icon: customIcon }).addTo(map);
     marker.bindPopup(`<b>${device?.name || deviceId}</b><br/>Lat: ${lat.toFixed(4)}<br/>Lng: ${lng.toFixed(4)}`);
+    addSensorPinsAndFit(map, false);
 
     const timer = setTimeout(() => {
       map.invalidateSize();
+      if (sensorMarkers.length > 0) {
+        const bounds = L.latLngBounds([[lat, lng], ...sensorMarkers.map(s => [s.lat, s.lng])]);
+        if (bounds.isValid()) map.fitBounds(bounds, { padding: [26, 26], maxZoom: 14 });
+      }
     }, 250);
 
     return () => {
@@ -72,7 +152,7 @@ function DeviceLocationMap({ device, deviceId, d }) {
         mapInstanceRef.current = null;
       }
     };
-  }, [lat, lng, device?.name, deviceId]);
+  }, [lat, lng, device?.name, deviceId, sensorMarkers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fullscreen modal map
   useEffect(() => {
@@ -115,10 +195,19 @@ function DeviceLocationMap({ device, deviceId, d }) {
         <div style="font-size: 12px; color: #475569; margin-bottom: 2px;"><b>Latitude:</b> ${lat.toFixed(6)}°</div>
         <div style="font-size: 12px; color: #475569;"><b>Longitude:</b> ${lng.toFixed(6)}°</div>
       </div>
-    `).openPopup();
+    `);
+    if (sensorMarkers.length === 0) {
+      fullMarker.openPopup();
+    } else {
+      addSensorPinsAndFit(fullMap, true);
+    }
 
     const timer = setTimeout(() => {
       fullMap.invalidateSize();
+      if (sensorMarkers.length > 0) {
+        const bounds = L.latLngBounds([[lat, lng], ...sensorMarkers.map(s => [s.lat, s.lng])]);
+        if (bounds.isValid()) fullMap.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
+      }
     }, 200);
 
     const handleKeyDown = (e) => {
@@ -134,7 +223,7 @@ function DeviceLocationMap({ device, deviceId, d }) {
         fullMapInstanceRef.current = null;
       }
     };
-  }, [isFullscreen, lat, lng, device?.name, deviceId]);
+  }, [isFullscreen, lat, lng, device?.name, deviceId, sensorMarkers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
@@ -203,6 +292,19 @@ function DeviceLocationMap({ device, deviceId, d }) {
           {!hasCustomCoords && (
             <div className="absolute top-1.5 left-1.5 z-[400] bg-white/95 backdrop-blur-xs px-2 py-0.5 rounded border border-amber-200 text-[9px] font-semibold text-amber-800 shadow-xs">
               Default Location
+            </div>
+          )}
+
+          {sensorMarkers.length > 0 && (
+            <div className="absolute bottom-2 left-2 z-[400] bg-white/95 backdrop-blur-xs px-2 py-1 rounded-md border border-slate-200 text-[10px] font-semibold text-slate-700 shadow-sm flex items-center gap-2">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" />
+                Device
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rotate-45 rounded-[1px] bg-emerald-500 inline-block" />
+                Sensors ({sensorMarkers.length})
+              </span>
             </div>
           )}
         </div>
@@ -599,6 +701,46 @@ const resolveDeviceCategory = (dev) => {
   return 'Standalone device';
 };
 
+const extractLatestSensorPacket = (history, latestPt, instId, chCode) => {
+  const idUpper = String(instId || '').toUpperCase();
+  const chUpper = String(chCode || '').toUpperCase();
+  const checkPoint = (pt) => {
+    if (!pt || typeof pt !== 'object') return null;
+    const raw = pt.rawPayload && typeof pt.rawPayload === 'object' ? pt.rawPayload : {};
+    const packets = [];
+    const pushArr = (a) => {
+      if (Array.isArray(a)) a.forEach(p => p && typeof p === 'object' && packets.push(p));
+    };
+    pushArr(pt.sensors);
+    pushArr(pt.sensorPackets);
+    pushArr(raw.sensors);
+    pushArr(raw.sensorPackets);
+    const pushCh = (c) => {
+      if (Array.isArray(c)) {
+        c.forEach(p => p && typeof p === 'object' && packets.push(p));
+      } else if (c && typeof c === 'object') {
+        Object.entries(c).forEach(([k, v]) => v && typeof v === 'object' && packets.push({ channelCode: k, ...v }));
+      }
+    };
+    pushCh(pt.channels);
+    pushCh(raw.channels);
+    return packets.find((p) => {
+      const pId = String(p.instrumentId || p.sensorId || p.id || '').toUpperCase();
+      const pCh = String(p.channelCode || p.channel || '').toUpperCase();
+      return (idUpper && pId === idUpper) || (chUpper && chUpper !== 'LINKED' && pCh === chUpper);
+    }) || null;
+  };
+  const fromLatest = checkPoint(latestPt);
+  if (fromLatest) return fromLatest;
+  if (Array.isArray(history)) {
+    for (let i = history.length - 1; i >= 0; i--) {
+      const hit = checkPoint(history[i]);
+      if (hit) return hit;
+    }
+  }
+  return null;
+};
+
 export default function DeviceDetailPage() {
   const { deviceId } = useParams();
   const navigate = useNavigate();
@@ -826,6 +968,9 @@ export default function DeviceDetailPage() {
       rockfallSequence: seq,
       sequence: seq,
       rawPayload: rawP,
+      sensors: pt.sensors ?? rawP.sensors ?? null,
+      sensorPackets: pt.sensorPackets ?? rawP.sensorPackets ?? null,
+      channels: pt.channels ?? rawP.channels ?? null,
 
       // Pure actual device values directly from device without logic modifications
       presentX: presentX !== null ? Number(presentX.toFixed(1)) : null,
@@ -936,6 +1081,20 @@ export default function DeviceDetailPage() {
         .then(res => {
           const dev = res?.device || res;
           if (dev) setDevice(dev);
+        })
+        .catch(() => { });
+      getInstruments()
+        .then(instRes => {
+          const allInsts = Array.isArray(instRes) ? instRes : (instRes?.instruments || []);
+          const devKey = String(deviceId).toUpperCase();
+          setAttachedInstruments(prev => {
+            const prevIds = new Set(prev.map(i => String(i.id || '').toUpperCase()));
+            return allInsts.filter(
+              inst =>
+                String(inst.associatedDeviceId || '').toUpperCase() === devKey ||
+                prevIds.has(String(inst.id || '').toUpperCase())
+            );
+          });
         })
         .catch(() => { });
     }, 60000);
@@ -1216,6 +1375,90 @@ export default function DeviceDetailPage() {
   const isGateway = deviceCategory === 'Gateway';
   const isHealthView = isDatalogger || isGateway;
 
+  const sensorChannels = useMemo(() => {
+    if (!isDatalogger) return [];
+    const instById = new Map(
+      attachedInstruments.map(inst => [String(inst.id || '').toUpperCase(), inst])
+    );
+    const assignedIds = new Set(
+      channelsList.map(c => String(c.instrumentId || '').toUpperCase()).filter(Boolean)
+    );
+    const mapped = channelsList
+      .filter(c => Boolean(c.instrumentId))
+      .map((ch) => {
+        const inst = instById.get(String(ch.instrumentId).toUpperCase()) || null;
+        const id = String(inst?.id || ch.instrumentId);
+        const type = inst?.instrumentType || '';
+        return {
+          id,
+          channelCode: ch.channelCode || '',
+          instrumentType: type,
+          unit: inst?.lastUnit || inst?.thresholds?.unit || '',
+          lastValue: inst?.lastValue ?? null,
+          lastReadingAt: inst?.lastReadingAt ?? null,
+          label: `${ch.channelCode ? `${ch.channelCode} · ` : ''}${id}${type ? ` (${type})` : ''}`,
+        };
+      });
+    const unslotted = attachedInstruments
+      .filter(inst => !assignedIds.has(String(inst.id || '').toUpperCase()))
+      .map((inst) => ({
+        id: String(inst.id),
+        channelCode: 'Linked',
+        instrumentType: inst.instrumentType || '',
+        unit: inst.lastUnit || inst.thresholds?.unit || '',
+        lastValue: inst.lastValue ?? null,
+        lastReadingAt: inst.lastReadingAt ?? null,
+        label: `${inst.id}${inst.instrumentType ? ` (${inst.instrumentType})` : ''}`,
+      }));
+    return [...mapped, ...unslotted];
+  }, [isDatalogger, channelsList, attachedInstruments]);
+
+  const logSensorColumns = useMemo(() => {
+    if (!isDatalogger) return [];
+    const byId = new Map();
+    sensorChannels.forEach((ch) => {
+      if (ch?.id) byId.set(String(ch.id).toUpperCase(), ch);
+    });
+    if (Array.isArray(telemetryHistory)) {
+      telemetryHistory.forEach((pt) => {
+        const raw = pt?.rawPayload && typeof pt.rawPayload === 'object' ? pt.rawPayload : {};
+        const packets = [];
+        if (Array.isArray(pt?.sensors)) packets.push(...pt.sensors);
+        if (Array.isArray(raw.sensors)) packets.push(...raw.sensors);
+        if (Array.isArray(pt?.channels)) packets.push(...pt.channels);
+        if (Array.isArray(raw.channels)) packets.push(...raw.channels);
+        else if (raw.channels && typeof raw.channels === 'object') {
+          Object.entries(raw.channels).forEach(([k, v]) => v && typeof v === 'object' && packets.push({ channelCode: k, ...v }));
+        }
+        packets.forEach((p) => {
+          const pId = String(p?.instrumentId || p?.sensorId || p?.id || p?.channelCode || p?.channel || '').trim();
+          if (!pId) return;
+          const key = pId.toUpperCase();
+          if (!byId.has(key)) {
+            byId.set(key, {
+              id: pId,
+              channelCode: p.channelCode || p.channel || '',
+              unit: p.unit || p.engineeringUnit || '',
+            });
+          }
+        });
+      });
+    }
+    return Array.from(byId.values());
+  }, [isDatalogger, sensorChannels, telemetryHistory]);
+
+  const getRowSensorVal = (row, col) => {
+    const pkt = extractLatestSensorPacket([row], null, col.id, col.channelCode);
+    if (!pkt) return null;
+    const rawV = pkt.value ?? pkt.reading ?? pkt.displacement?.totalDisplacement_mm ?? pkt.tilt?.tilt ?? pkt.rawValue ?? pkt.raw;
+    if (rawV === null || rawV === undefined || rawV === '' || isNaN(parseFloat(rawV))) return null;
+    return {
+      value: parseFloat(rawV),
+      unit: pkt.unit || pkt.engineeringUnit || col.unit || '',
+      alarmActive: Boolean(pkt.alarmActive),
+    };
+  };
+
   // Load Datalogger channels/instruments or Gateway site nodes when device metadata resolves
   useEffect(() => {
     if (!deviceId || !device?.id) return;
@@ -1280,12 +1523,21 @@ export default function DeviceDetailPage() {
       alert('No telemetry records available to export for the selected date range.');
       return;
     }
+    const sensorCsvHeaders = logSensorColumns
+      .map(col => `${col.id}${col.unit ? `_${col.unit}` : ''}`)
+      .join(',');
     const headers = isHealthView
-      ? 'Timestamp_IST,Timestamp_UTC,Device_ID,Category,Battery,Signal,Temperature_C,Classification,Stability'
+      ? `Timestamp_IST,Timestamp_UTC,Device_ID,Category,${sensorCsvHeaders ? `${sensorCsvHeaders},` : ''}Battery,Signal,Temperature_C,Classification,Stability`
       : 'Timestamp_IST,Timestamp_UTC,Device_ID,Classification,Event_Type,Rockfall_Alarm_Active,Event_Sequence,Tilt_X_deg,Tilt_Y_deg,XDisp_mm,YDisp_mm,TotalDisp_mm,AccelMag_g,VibrationRMS_g,VibrationPeak_g,Temperature_C,Stability';
     const rows = telemetryHistory.map((r) => {
       if (isHealthView) {
-        return `"${formatFullDateTime(r.timestamp || r.time)}",${r.timestamp || ''},${deviceId},"${deviceCategory}","${r.battery ?? r.batteryVoltage ?? ''}","${r.signalStrength ?? r.signal ?? ''}",${r.temp !== null && r.temp !== undefined ? Number(r.temp).toFixed(1) : ''},"${r.motionClassification || 'STABLE'}",${r.stability || ''}`;
+        const sensorCsvCells = logSensorColumns
+          .map((col) => {
+            const sv = getRowSensorVal(r, col);
+            return sv !== null ? sv.value.toFixed(2) : '';
+          })
+          .join(',');
+        return `"${formatFullDateTime(r.timestamp || r.time)}",${r.timestamp || ''},${deviceId},"${deviceCategory}",${sensorCsvCells ? `${sensorCsvCells},` : ''}"${r.battery ?? r.batteryVoltage ?? ''}","${r.signalStrength ?? r.signal ?? ''}",${r.temp !== null && r.temp !== undefined ? Number(r.temp).toFixed(1) : ''},"${r.motionClassification || 'STABLE'}",${r.stability || ''}`;
       }
       return `"${formatFullDateTime(r.timestamp || r.time)}",${r.timestamp || ''},${deviceId},"${r.motionClassification || 'STABLE'}","${r.eventType || 'NORMAL'}",${Boolean(r.alarmActive || r.rockfallAlarm?.active)},${r.rockfallSequence ?? r.sequence ?? 0},${(r.xTilt ?? r.deltaX)?.toFixed(1) ?? ''},${(r.yTilt ?? r.deltaY)?.toFixed(1) ?? ''},${r.xDisp?.toFixed(1) ?? ''},${r.yDisp?.toFixed(1) ?? ''},${r.totalDisp?.toFixed(1) ?? ''},${r.accMag !== null && r.accMag !== undefined ? Number(r.accMag).toFixed(2) : ''},${r.vibRMS !== null && r.vibRMS !== undefined ? Number(r.vibRMS).toFixed(3) : ''},${r.vibPeak !== null && r.vibPeak !== undefined ? Number(r.vibPeak).toFixed(3) : ''},${r.temp !== null && r.temp !== undefined ? Number(r.temp).toFixed(1) : ''},${r.stability || ''}`;
     });
@@ -1297,6 +1549,108 @@ export default function DeviceDetailPage() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  };
+
+  // Export Historical Telemetry Logs Table to PDF
+  const handleExportPDF = async () => {
+    if (filteredRows.length === 0) {
+      alert('No telemetry records available to export for the selected date range.');
+      return;
+    }
+    try {
+      const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable'),
+      ]);
+
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+      const pageW = doc.internal.pageSize.getWidth();
+
+      doc.setFontSize(14);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Historical Telemetry Logs - ${device?.name || deviceId}`, 40, 38);
+
+      doc.setFontSize(9);
+      doc.setTextColor(71, 85, 105);
+      doc.text(
+        `Device ID: ${deviceId}  |  Category: ${deviceCategory}${device?.deviceModel ? ` (${device.deviceModel})` : ''}  |  Range: ${activeFilter}  |  Records: ${filteredRows.length}`,
+        40,
+        54
+      );
+      doc.text(`Generated: ${formatFullDateTime(new Date().toISOString())}`, pageW - 40, 54, { align: 'right' });
+
+      const head = isHealthView
+        ? [[
+            'Timestamp',
+            ...logSensorColumns.map(col => `${col.id}${col.unit ? ` (${col.unit})` : ''}`),
+            'Battery',
+            'Signal (CSQ)',
+            'Enclosure Temp (°C)',
+            'State',
+            'Health',
+          ]]
+        : [[
+            'Timestamp',
+            'Classification',
+            'Event Type',
+            'Alarm / Seq',
+            'Tilt X (°)',
+            'Tilt Y (°)',
+            'X Disp (mm)',
+            'Y Disp (mm)',
+            'Total Disp (mm)',
+            'Vib Peak (g)',
+            'Temp (°C)',
+            'Stability',
+          ]];
+
+      const body = filteredRows.map((r) => {
+        if (isHealthView) {
+          return [
+            r.fullTime || r.time || '--',
+            ...logSensorColumns.map((col) => {
+              const sv = getRowSensorVal(r, col);
+              return sv !== null ? `${sv.value.toFixed(2)}${sv.unit ? ` ${sv.unit}` : ''}` : '--';
+            }),
+            formatBatteryPercentage(r.battery ?? r.batteryVoltage),
+            formatCSQPercentage(r.signalStrength ?? r.signal),
+            r.temp !== null && r.temp !== undefined ? `${Number(r.temp).toFixed(1)} °C` : '--',
+            r.motionClassification || 'ONLINE',
+            r.stability || '--',
+          ];
+        }
+        return [
+          r.fullTime || r.time || '--',
+          r.motionClassification || 'STABLE',
+          r.eventType || r.motionClassification || 'NORMAL',
+          `Seq #${r.rockfallSequence ?? r.sequence ?? 0}`,
+          formatSigned(r.xTilt ?? r.deltaX, 1),
+          formatSigned(r.yTilt ?? r.deltaY, 1),
+          `${(r.xDisp ?? 0).toFixed(1)} mm`,
+          `${(r.yDisp ?? 0).toFixed(1)} mm`,
+          `${(r.totalDisp ?? 0).toFixed(1)} mm`,
+          r.vibPeak !== null && r.vibPeak !== undefined ? `${Number(r.vibPeak).toFixed(2)} g` : '--',
+          r.temp !== null && r.temp !== undefined ? `${Number(r.temp).toFixed(1)} °C` : '--',
+          r.stability || '--',
+        ];
+      });
+
+      autoTable(doc, {
+        startY: 68,
+        head,
+        body,
+        theme: 'grid',
+        styles: { fontSize: 8, cellPadding: 5, textColor: [30, 41, 59] },
+        headStyles: { fillColor: [37, 99, 235], textColor: 255, fontStyle: 'bold', fontSize: 8 },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        margin: { left: 40, right: 40, bottom: 30 },
+      });
+
+      doc.save(`telemetry_${deviceId}_${activeFilter}.pdf`);
+    } catch (err) {
+      setMsg({ type: 'error', text: err.message || 'Failed to generate PDF report.' });
+      setTimeout(() => setMsg({ type: '', text: '' }), 3500);
+    }
   };
 
   // Resolve latest device telemetry packet:
@@ -1323,6 +1677,33 @@ export default function DeviceDetailPage() {
   }, [liveData, telemetryHistory, device]);
 
   const hasData = Boolean(latestData && hasTelemetryData(latestData));
+
+  const relatedMapSensors = useMemo(() => {
+    if (!isDatalogger) return [];
+    const chByInst = new Map(
+      channelsList
+        .filter(c => c.instrumentId)
+        .map(c => [String(c.instrumentId).toUpperCase(), c.channelCode])
+    );
+    return attachedInstruments.map((inst) => {
+      const chCode = chByInst.get(String(inst.id).toUpperCase()) || '';
+      const pkt = extractLatestSensorPacket(telemetryHistory, latestData, inst.id, chCode);
+      const pktVal = pkt
+        ? (pkt.value ?? pkt.reading ?? pkt.displacement?.totalDisplacement_mm ?? pkt.tilt?.tilt ?? pkt.rawValue)
+        : null;
+      const parsedPktVal =
+        pktVal !== null && pktVal !== undefined && !isNaN(parseFloat(pktVal))
+          ? parseFloat(pktVal)
+          : null;
+      return {
+        ...inst,
+        channelCode: chCode,
+        lastValue: parsedPktVal !== null ? parsedPktVal : inst.lastValue,
+        lastUnit: pkt?.unit || pkt?.engineeringUnit || inst.lastUnit || inst.thresholds?.unit || '',
+        alarmActive: Boolean(pkt?.alarmActive ?? inst.alarmActive),
+      };
+    });
+  }, [isDatalogger, attachedInstruments, channelsList, telemetryHistory, latestData]);
 
   const d = latestData || {};
 
@@ -1569,7 +1950,7 @@ export default function DeviceDetailPage() {
       {/* 2-Column Responsive Layout:
           LEFT SIDE: LIVE INCLINOMETER & DISPLACEMENT
           RIGHT SIDE: [In ONE Card: Device Location (small size), Device Image (small size), and under: Device Sampling & Configuration] */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
         {/* LEFT SIDE: Category-Aware Diagnostics & Sensor / Channel View */}
         {isDatalogger ? (
           (() => {
@@ -1582,284 +1963,459 @@ export default function DeviceDetailPage() {
             const unslottedInstruments = attachedInstruments.filter(
               inst => !assignedIds.has(String(inst.id || '').toUpperCase())
             );
-            const mappedCount = channelsList.filter(c => Boolean(c.instrumentId)).length + unslottedInstruments.length;
+
+            const connectedCards = [
+              ...channelsList
+                .filter(c => Boolean(c.instrumentId))
+                .map((ch) => ({
+                  key: ch.channelCode || ch.id,
+                  channelCode: ch.channelCode,
+                  interfaceType: ch.interfaceType || '',
+                  instrumentId: ch.instrumentId,
+                  inst: instById.get(String(ch.instrumentId).toUpperCase()) || null,
+                })),
+              ...unslottedInstruments.map((inst) => ({
+                key: `inst-${inst.id}`,
+                channelCode: 'Linked',
+                interfaceType: '',
+                instrumentId: inst.id,
+                inst,
+              })),
+            ];
+            const spareChannels = channelsList.filter(c => !c.instrumentId);
+            const totalSlots = Math.max(channelsList.length, connectedCards.length);
 
             return (
-              <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-4">
+              <div className="h-full rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs flex flex-col gap-4">
+                {/* Top Header */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
                   <div className="flex items-center gap-2.5">
-                    <Server className="w-5 h-5 text-blue-600 flex-shrink-0" />
+                    <div className="text-blue-600 flex-shrink-0">
+                      <Server className="w-6 h-6" />
+                    </div>
                     <div className="h-5 w-px bg-slate-200" />
                     <h3 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight">
                       CONNECTED CHANNELS &amp; SENSORS
                     </h3>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/instrumentation/channel-mapping')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-semibold cursor-pointer transition-colors"
-                  >
-                    <span>Channel Mapping</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {/* Datalogger Hardware Summary */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
-                    <span className="text-[10px] font-bold uppercase text-slate-500 block">Protocol</span>
-                    <span className="text-xs font-bold text-slate-900">{device?.communicationType || '--'}</span>
-                  </div>
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
-                    <span className="text-[10px] font-bold uppercase text-slate-500 block">Network ID</span>
-                    <span className="text-xs font-mono font-bold text-slate-900 truncate block" title={device?.networkIdentity || ''}>
-                      {device?.networkIdentity || '--'}
-                    </span>
-                  </div>
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
-                    <span className="text-[10px] font-bold uppercase text-slate-500 block">Mapped Sensors</span>
-                    <span className="text-xs font-bold text-blue-600">
-                      {mappedCount} / {Math.max(channelsList.length, mappedCount)}
-                    </span>
-                  </div>
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
-                    <span className="text-[10px] font-bold uppercase text-slate-500 block">Firmware</span>
-                    <span className="text-xs font-bold text-slate-900">{device?.firmwareVersion || '--'}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigate('/instrumentation/channel-mapping')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      <span>Channel Mapping</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                    {hasData ? (
+                      <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-600 text-white font-semibold text-xs shadow-xs">
+                        <Radio className="w-3.5 h-3.5 animate-pulse" />
+                        <span>LIVE STREAM</span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-500 font-semibold text-xs border border-slate-200">
+                        <Radio className="w-3.5 h-3.5" />
+                        <span>NO DATA</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Channel Slots Table */}
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-blue-50/60 border-b border-slate-200">
-                      <tr className="text-[10px] uppercase tracking-wider text-slate-600 font-bold">
-                        <th className="py-2 px-3">Channel</th>
-                        <th className="py-2 px-3">Interface</th>
-                        <th className="py-2 px-3">Sensor / Instrument</th>
-                        <th className="py-2 px-3">Latest Reading</th>
-                        <th className="py-2 px-3 text-center">State</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {categoryLoading ? (
-                        <tr>
-                          <td colSpan={5} className="py-6 text-center text-slate-400">Loading datalogger channels...</td>
-                        </tr>
-                      ) : channelsList.length === 0 && unslottedInstruments.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="py-6 text-center text-slate-400">
-                            No instruments mapped to this datalogger yet.
-                          </td>
-                        </tr>
-                      ) : (
-                        <>
-                          {channelsList.map((ch) => {
-                            const inst = ch.instrumentId ? instById.get(String(ch.instrumentId).toUpperCase()) : null;
-                            const hasVal = inst && inst.lastValue !== null && inst.lastValue !== undefined;
-                            return (
-                              <tr key={ch.channelCode || ch.id} className="hover:bg-blue-50/30 transition-colors">
-                                <td className="py-2 px-3 font-bold text-slate-900">{ch.channelCode}</td>
-                                <td className="py-2 px-3 text-slate-600">{ch.interfaceType || '--'}</td>
-                                <td className="py-2 px-3">
-                                  {inst ? (
-                                    <div>
-                                      <div className="font-semibold text-slate-900">{inst.id}</div>
-                                      <div className="text-[10px] text-slate-500">{inst.instrumentType || 'Instrument'}</div>
-                                    </div>
-                                  ) : ch.instrumentId ? (
-                                    <span className="font-semibold text-slate-800">{ch.instrumentId}</span>
-                                  ) : (
-                                    <span className="text-slate-400 italic">No sensor mapped</span>
-                                  )}
-                                </td>
-                                <td className="py-2 px-3 font-mono font-semibold text-slate-900">
-                                  {hasVal
-                                    ? `${Number(inst.lastValue).toFixed(2)}${inst.lastUnit ? ` ${inst.lastUnit}` : ''}`
-                                    : '--'}
-                                </td>
-                                <td className="py-2 px-3 text-center">
-                                  {inst ? (
-                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                                      inst.alarmActive
-                                        ? 'bg-red-50 text-red-700 border-red-200'
-                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    }`}>
-                                      {inst.alarmActive ? 'Alarm' : 'Active'}
-                                    </span>
-                                  ) : (
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
-                                      Spare
-                                    </span>
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                          {unslottedInstruments.map((inst) => {
-                            const hasVal = inst.lastValue !== null && inst.lastValue !== undefined;
-                            return (
-                              <tr key={`inst-${inst.id}`} className="hover:bg-blue-50/30 transition-colors">
-                                <td className="py-2 px-3 text-slate-500 font-semibold">Unassigned</td>
-                                <td className="py-2 px-3 text-slate-500">--</td>
-                                <td className="py-2 px-3">
-                                  <div className="font-semibold text-slate-900">{inst.id}</div>
-                                  <div className="text-[10px] text-slate-500">{inst.instrumentType || 'Instrument'}</div>
-                                </td>
-                                <td className="py-2 px-3 font-mono font-semibold text-slate-900">
-                                  {hasVal
-                                    ? `${Number(inst.lastValue).toFixed(2)}${inst.lastUnit ? ` ${inst.lastUnit}` : ''}`
-                                    : '--'}
-                                </td>
-                                <td className="py-2 px-3 text-center">
-                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                                    inst.alarmActive
-                                      ? 'bg-red-50 text-red-700 border-red-200'
-                                      : 'bg-blue-50 text-blue-700 border-blue-200'
-                                  }`}>
-                                    {inst.alarmActive ? 'Alarm' : 'Linked'}
+                <div className="flex-1 flex flex-col justify-between gap-4">
+                  {/* Section 1: Connected Sensor Channel Cards */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2.5">
+                      <div className="flex items-center gap-2">
+                        <Layers className="w-4 h-4 text-slate-800" />
+                        <span className="text-xs font-bold text-slate-900 tracking-wide uppercase">
+                          ACTIVE CHANNEL SENSORS
+                        </span>
+                      </div>
+                      <span className="text-xs font-medium text-slate-500">
+                        Mapped: <strong className="text-blue-600">{connectedCards.length} / {totalSlots}</strong>
+                      </span>
+                    </div>
+
+                    {categoryLoading ? (
+                      <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-6 text-center text-xs text-slate-400">
+                        Loading datalogger channels...
+                      </div>
+                    ) : connectedCards.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-blue-200 bg-blue-50/30 p-6 text-center space-y-2">
+                        <div className="text-xs font-semibold text-slate-700">
+                          No sensors assigned to channels yet
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/instrumentation/channel-mapping')}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          <span>Assign Channels</span>
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 text-center ${
+                        connectedCards.length > 4 ? 'max-h-[252px] overflow-y-auto pr-1' : ''
+                      }`}>
+                        {connectedCards.map((item, idx) => {
+                          const inst = item.inst;
+                          const livePacket = extractLatestSensorPacket(
+                            telemetryHistory,
+                            latestData,
+                            item.instrumentId,
+                            item.channelCode
+                          );
+                          const packetVal = livePacket
+                            ? (livePacket.value ??
+                               livePacket.reading ??
+                               livePacket.displacement?.totalDisplacement_mm ??
+                               livePacket.tilt?.tilt ??
+                               livePacket.rawValue)
+                            : null;
+                          const parsedPacketVal =
+                            packetVal !== null && packetVal !== undefined && !isNaN(parseFloat(packetVal))
+                              ? parseFloat(packetVal)
+                              : null;
+                          const displayVal = parsedPacketVal !== null ? parsedPacketVal : (inst?.lastValue ?? null);
+                          const hasVal = displayVal !== null && displayVal !== undefined;
+                          const isAlarm = Boolean(livePacket?.alarmActive ?? inst?.alarmActive);
+                          const unit =
+                            livePacket?.unit ||
+                            livePacket?.engineeringUnit ||
+                            inst?.lastUnit ||
+                            inst?.thresholds?.unit ||
+                            '';
+                          const isAlt = idx % 2 === 1;
+
+                          const cardStyle = isAlarm
+                            ? 'bg-red-50/45 border-red-200'
+                            : isAlt
+                            ? 'bg-sky-50/45 border-sky-100'
+                            : 'bg-blue-50/45 border-blue-100';
+                          const pillStyle = isAlarm
+                            ? 'bg-red-100 text-red-700'
+                            : isAlt
+                            ? 'bg-sky-100 text-sky-700'
+                            : 'bg-blue-100 text-blue-700';
+                          const valueStyle = isAlarm
+                            ? 'text-red-600'
+                            : isAlt
+                            ? 'text-sky-700'
+                            : 'text-blue-600';
+                          const waveFill = isAlarm
+                            ? '#fca5a5'
+                            : isAlt
+                            ? '#7dd3fc'
+                            : '#93c5fd';
+
+                          return (
+                            <div
+                              key={item.key}
+                              className={`relative overflow-hidden p-3.5 sm:p-4 rounded-2xl border flex flex-col items-center justify-center min-h-[112px] ${cardStyle}`}
+                            >
+                              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1">
+                                <span>{item.channelCode}</span>
+                                {item.interfaceType && (
+                                  <>
+                                    <span>·</span>
+                                    <span>{item.interfaceType}</span>
+                                  </>
+                                )}
+                              </div>
+
+                              <span className={`px-3 py-0.5 rounded-full font-bold text-xs tracking-tight ${pillStyle}`}>
+                                {inst?.id || item.instrumentId}
+                                {inst?.instrumentType ? ` · ${inst.instrumentType}` : ''}
+                              </span>
+
+                              <div className={`flex items-baseline justify-center gap-1 mt-2 tracking-tight ${valueStyle}`}>
+                                <span className="text-xl sm:text-2xl lg:text-3xl font-extrabold">
+                                  {hasVal ? Number(displayVal).toFixed(2) : '--'}
+                                </span>
+                                {hasVal && unit && (
+                                  <span className="text-xs sm:text-sm font-semibold text-slate-700 font-sans">
+                                    {unit}
                                   </span>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                                )}
+                              </div>
 
-                {/* Enclosure Temp Row */}
-                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                  <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                    <Thermometer className="w-4 h-4 text-amber-500 flex-shrink-0" />
-                    <span>Enclosure Temperature:</span>
+                              {!hasVal && (
+                                <span className="text-[10px] font-medium text-slate-400 mt-0.5">
+                                  Awaiting sensor packet
+                                </span>
+                              )}
+
+                              <div className="absolute bottom-0 right-0 pointer-events-none opacity-45">
+                                <svg className="w-20 h-10" viewBox="0 0 100 50" preserveAspectRatio="none">
+                                  <path d="M0,50 Q40,15 100,20 L100,50 Z" fill={waveFill} />
+                                </svg>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                  <div className="px-4 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-sm font-bold text-amber-800">
-                    {hasData && tempVal !== null && tempVal !== undefined
-                      ? `${Number(tempVal).toFixed(1)} °C`
-                      : '-- °C'}
+
+                  {/* Section 2: Spare Channels Compact Strip */}
+                  {spareChannels.length > 0 && (
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <Move className="w-4 h-4 text-slate-700" />
+                          <span className="text-xs font-bold text-slate-900 tracking-wide uppercase">
+                            AVAILABLE SPARE CHANNELS
+                          </span>
+                        </div>
+                        <span className="text-xs font-medium text-slate-500">
+                          {spareChannels.length} free
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {spareChannels.map(ch => (
+                          <span
+                            key={ch.channelCode || ch.id}
+                            className="px-3 py-1 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-600"
+                          >
+                            {ch.channelCode} · Unmapped
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Section 3: Enclosure Temperature Row (Matches Ambient Temperature) */}
+                  <div className="flex items-center justify-between pt-1">
+                    <div className="flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900 font-sans">
+                      <Thermometer className="w-5 h-5 text-amber-500 flex-shrink-0" />
+                      <span>Enclosure Temperature:</span>
+                    </div>
+                    <div className="px-5 py-2 rounded-2xl bg-[#fef9c3] border border-amber-200/90 text-sm sm:text-base font-bold text-amber-950 shadow-2xs">
+                      {hasData && tempVal !== null && tempVal !== undefined
+                        ? `${Number(tempVal).toFixed(1)} °C`
+                        : '-- °C'}
+                    </div>
+                  </div>
+
+                  {/* Section 4: Bottom Two Summary Tiles (Matches Event Type & Event Sequence) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2.5 border-t border-slate-100">
+                    <div className="rounded-xl border border-blue-100/90 bg-blue-50/40 p-3 flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="p-2 rounded-lg bg-blue-100 text-blue-600 flex-shrink-0">
+                          <Activity className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">
+                            Protocol / Backhaul
+                          </span>
+                          <span className="text-sm sm:text-base font-extrabold text-blue-700">
+                            {device?.communicationType || 'LoRaWAN'}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200/60">
+                        {device?.networkIdentity || 'Linked'}
+                      </span>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200/90 bg-slate-50/80 p-3 flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="p-2 rounded-lg bg-white text-blue-600 border border-slate-200 flex-shrink-0 shadow-2xs">
+                          <Radio className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">
+                            Logger Firmware
+                          </span>
+                          <span className="text-sm sm:text-base font-extrabold text-slate-900">
+                            {device?.firmwareVersion || 'v2.4.1'}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white text-slate-700 border border-slate-200 shadow-2xs">
+                        {device?.hardwareVersion || 'HW-v3.0'}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
             );
           })()
         ) : isGateway ? (
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-4">
+          <div className="h-full rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs flex flex-col gap-4">
+            {/* Top Header */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
-                <Radio className="w-5 h-5 text-blue-600 flex-shrink-0" />
+                <div className="text-blue-600 flex-shrink-0">
+                  <Radio className="w-6 h-6" />
+                </div>
                 <div className="h-5 w-px bg-slate-200" />
                 <h3 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight">
                   GATEWAY CONNECTIVITY &amp; RELAY DIAGNOSTICS
                 </h3>
               </div>
-              <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${
-                (device?.status || 'ONLINE').toUpperCase() === 'ONLINE'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-amber-50 text-amber-700 border-amber-200'
-              }`}>
-                {device?.status || 'ONLINE'}
-              </span>
+              {hasData ? (
+                <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-600 text-white font-semibold text-xs shadow-xs">
+                  <Radio className="w-3.5 h-3.5 animate-pulse" />
+                  <span>LIVE STREAM</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-500 font-semibold text-xs border border-slate-200">
+                  <Radio className="w-3.5 h-3.5" />
+                  <span>{device?.status || 'ONLINE'}</span>
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-blue-100 bg-blue-50/40 p-3">
-                <span className="text-[10px] font-bold uppercase text-slate-500 block">Protocol / Backhaul</span>
-                <span className="text-sm font-bold text-blue-700 mt-0.5 block">{device?.communicationType || '--'}</span>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                <span className="text-[10px] font-bold uppercase text-slate-500 block">Gateway EUI / Network ID</span>
-                <span className="text-xs font-mono font-bold text-slate-900 mt-1 block truncate" title={device?.networkIdentity || ''}>
-                  {device?.networkIdentity || '--'}
-                </span>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                <span className="text-[10px] font-bold uppercase text-slate-500 block">Health / Data Quality</span>
-                <span className="text-sm font-bold text-slate-900 mt-0.5 block">
-                  {device?.healthScore ?? 95}% · {device?.dataQualityScore ?? 98.7}%
-                </span>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                <span className="text-[10px] font-bold uppercase text-slate-500 block">Firmware / Hardware</span>
-                <span className="text-xs font-bold text-slate-900 mt-1 block">
-                  {device?.firmwareVersion || '--'} · {device?.hardwareVersion || '--'}
-                </span>
-              </div>
-            </div>
+            <div className="flex-1 flex flex-col justify-between gap-4">
+              {/* Primary Relay KPI Cards */}
+              <div>
+                <div className="flex items-center gap-2 mb-2.5">
+                  <Layers className="w-4 h-4 text-slate-800" />
+                  <span className="text-xs font-bold text-slate-900 tracking-wide uppercase">
+                    LINK HEALTH &amp; QUALITY
+                  </span>
+                </div>
 
-            {/* Co-located Site Nodes */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wide text-slate-700 flex items-center gap-1.5">
-                  <Network className="w-4 h-4 text-blue-600" />
-                  <span>Co-located Site Nodes ({siteNodes.length})</span>
-                </span>
-                <span className="text-[11px] text-slate-500">
-                  {siteNodes.filter(n => (n.status || 'ONLINE').toUpperCase() === 'ONLINE').length} online
-                </span>
-              </div>
-              <div className="overflow-x-auto max-h-56 overflow-y-auto rounded-xl border border-slate-200">
-                <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 bg-blue-50/60 border-b border-slate-200">
-                    <tr className="text-[10px] uppercase tracking-wider text-slate-600 font-bold">
-                      <th className="py-2 px-3">Device</th>
-                      <th className="py-2 px-3">Category</th>
-                      <th className="py-2 px-3">Protocol</th>
-                      <th className="py-2 px-3 text-center">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {categoryLoading ? (
-                      <tr>
-                        <td colSpan={4} className="py-5 text-center text-slate-400">Checking co-located nodes...</td>
-                      </tr>
-                    ) : siteNodes.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="py-5 text-center text-slate-400">
-                          No other devices deployed on this gateway&apos;s site or project.
-                        </td>
-                      </tr>
-                    ) : (
-                      siteNodes.map(n => (
-                        <tr
-                          key={n.id}
-                          onClick={() => navigate(`/devices/${n.id}`)}
-                          className="hover:bg-blue-50/40 cursor-pointer transition-colors"
-                        >
-                          <td className="py-2 px-3 font-semibold text-blue-600">{n.id}</td>
-                          <td className="py-2 px-3 text-slate-700">{n.category || 'Standalone device'}</td>
-                          <td className="py-2 px-3 text-slate-500">{n.communicationType || '--'}</td>
-                          <td className="py-2 px-3 text-center">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                              (n.status || 'ONLINE').toUpperCase() === 'ONLINE'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
-                            }`}>
-                              {n.status || 'ONLINE'}
-                            </span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                <div className="grid grid-cols-2 gap-3 text-center">
+                  <div className="relative overflow-hidden p-3.5 sm:p-4 rounded-2xl bg-blue-50/45 border border-blue-100 flex flex-col items-center justify-center min-h-[95px]">
+                    <span className="px-3 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold text-xs tracking-tight">
+                      Health Score
+                    </span>
+                    <div className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-blue-600 mt-2 tracking-tight">
+                      {device?.healthScore ?? 95}%
+                    </div>
+                    <div className="absolute bottom-0 right-0 pointer-events-none opacity-45">
+                      <svg className="w-20 h-10" viewBox="0 0 100 50" preserveAspectRatio="none">
+                        <path d="M0,50 Q40,15 100,20 L100,50 Z" fill="#93c5fd" />
+                      </svg>
+                    </div>
+                  </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <Thermometer className="w-4 h-4 text-amber-500 flex-shrink-0" />
-                <span>Enclosure Temperature:</span>
+                  <div className="relative overflow-hidden p-3.5 sm:p-4 rounded-2xl bg-sky-50/45 border border-sky-100 flex flex-col items-center justify-center min-h-[95px]">
+                    <span className="px-3 py-0.5 rounded-full bg-sky-100 text-sky-700 font-bold text-xs tracking-tight">
+                      Data Quality
+                    </span>
+                    <div className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-sky-700 mt-2 tracking-tight">
+                      {device?.dataQualityScore ?? 98.7}%
+                    </div>
+                    <div className="absolute bottom-0 right-0 pointer-events-none opacity-45">
+                      <svg className="w-20 h-10" viewBox="0 0 100 50" preserveAspectRatio="none">
+                        <path d="M0,50 Q40,15 100,20 L100,50 Z" fill="#7dd3fc" />
+                      </svg>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="px-4 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-sm font-bold text-amber-800">
-                {hasData && tempVal !== null && tempVal !== undefined
-                  ? `${Number(tempVal).toFixed(1)} °C`
-                  : '-- °C'}
+
+              {/* Co-located Site Nodes */}
+              <div>
+                <div className="flex items-center justify-between mb-2.5">
+                  <div className="flex items-center gap-2">
+                    <Network className="w-4 h-4 text-slate-800" />
+                    <span className="text-xs font-bold text-slate-900 tracking-wide uppercase">
+                      CO-LOCATED SITE NODES ({siteNodes.length})
+                    </span>
+                  </div>
+                  <span className="text-xs font-medium text-slate-500">
+                    Online: <strong className="text-slate-800">{siteNodes.filter(n => (n.status || 'ONLINE').toUpperCase() === 'ONLINE').length}</strong>
+                  </span>
+                </div>
+
+                {categoryLoading ? (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 text-center text-xs text-slate-400">
+                    Checking co-located nodes...
+                  </div>
+                ) : siteNodes.length === 0 ? (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 text-center text-xs text-slate-500">
+                    No other devices deployed on this gateway&apos;s site or project.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-48 overflow-y-auto pr-0.5">
+                    {siteNodes.map(n => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => navigate(`/devices/${n.id}`)}
+                        className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-blue-50/40 hover:border-blue-200 flex items-center justify-between text-left transition-colors cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-blue-600 truncate">{n.id}</div>
+                          <div className="text-[10px] text-slate-500 truncate">
+                            {n.category || 'Standalone device'}{n.communicationType ? ` · ${n.communicationType}` : ''}
+                          </div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${
+                          (n.status || 'ONLINE').toUpperCase() === 'ONLINE'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                        }`}>
+                          {n.status || 'ONLINE'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Enclosure Temperature Row */}
+              <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900 font-sans">
+                  <Thermometer className="w-5 h-5 text-amber-500 flex-shrink-0" />
+                  <span>Enclosure Temperature:</span>
+                </div>
+                <div className="px-5 py-2 rounded-2xl bg-[#fef9c3] border border-amber-200/90 text-sm sm:text-base font-bold text-amber-950 shadow-2xs">
+                  {hasData && tempVal !== null && tempVal !== undefined
+                    ? `${Number(tempVal).toFixed(1)} °C`
+                    : '-- °C'}
+                </div>
+              </div>
+
+              {/* Bottom Two Summary Tiles */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2.5 border-t border-slate-100">
+                <div className="rounded-xl border border-blue-100/90 bg-blue-50/40 p-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="p-2 rounded-lg bg-blue-100 text-blue-600 flex-shrink-0">
+                      <Activity className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">
+                        Backhaul Protocol
+                      </span>
+                      <span className="text-sm sm:text-base font-extrabold text-blue-700 truncate block">
+                        {device?.communicationType || 'LoRaWAN'}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200/60 shrink-0">
+                    {device?.networkIdentity || 'Relay'}
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/90 bg-slate-50/80 p-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-lg bg-white text-blue-600 border border-slate-200 flex-shrink-0 shadow-2xs">
+                      <Radio className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block">
+                        Gateway Firmware
+                      </span>
+                      <span className="text-sm sm:text-base font-extrabold text-slate-900">
+                        {device?.firmwareVersion || 'v2.4.1'}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white text-slate-700 border border-slate-200 shadow-2xs">
+                    {device?.hardwareVersion || 'HW-v3.0'}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
         ) : (
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-4">
+        <div className="h-full rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs flex flex-col gap-4">
           {/* Top Header */}
           <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
             <div className="flex items-center gap-2.5">
@@ -1889,7 +2445,7 @@ export default function DeviceDetailPage() {
             )}
           </div>
 
-          <div className="space-y-4">
+          <div className="flex-1 flex flex-col justify-between gap-4">
             {/* TILT ANGLE */}
             <div>
               <div className="flex items-center gap-2 mb-2.5">
@@ -2031,10 +2587,15 @@ export default function DeviceDetailPage() {
         )}
 
         {/* RIGHT SIDE: IN ONE CARD (Location Map + Device Image + Sampling Config) */}
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="h-full rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-4">
           {/* Top row inside card: Location Map (small size) & Device Image (small size) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <DeviceLocationMap device={device} deviceId={deviceId} d={d} />
+            <DeviceLocationMap
+              device={device}
+              deviceId={deviceId}
+              d={d}
+              relatedSensors={relatedMapSensors}
+            />
             <DeviceImageSection
               device={device}
               deviceId={deviceId}
@@ -2050,11 +2611,23 @@ export default function DeviceDetailPage() {
         </div>
       </div>
 
-      {/* Row 2: Unified Interactive Time-Series Chart (Line / Area / Bar + Metric Switcher) */}
+      {/* Row 2: Unified Interactive Time-Series Charts */}
+      {isDatalogger && (
+        <UnifiedTelemetryChart
+          telemetryHistory={telemetryHistory}
+          loading={loading}
+          deviceCategory={deviceCategory}
+          chartMode="sensors"
+          sensorChannels={sensorChannels}
+          title="Sensor Data"
+        />
+      )}
       <UnifiedTelemetryChart
         telemetryHistory={telemetryHistory}
         loading={loading}
         deviceCategory={deviceCategory}
+        chartMode={isHealthView ? 'health' : 'auto'}
+        title={isHealthView ? 'Device Health' : ''}
       />
 
       {/* Row 3: Dedicated Device Historical Telemetry Data Table */}
@@ -2091,6 +2664,14 @@ export default function DeviceDetailPage() {
               <Download className="w-3.5 h-3.5 text-slate-600" />
               <span>Export CSV</span>
             </button>
+            <button
+              type="button"
+              onClick={handleExportPDF}
+              className="flex items-center gap-1.5 px-3 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold text-xs rounded-xl border border-blue-200 transition-colors cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5 text-blue-600" />
+              <span>Export PDF</span>
+            </button>
           </div>
         </div>
 
@@ -2099,7 +2680,12 @@ export default function DeviceDetailPage() {
             <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 z-10">
               {isHealthView ? (
                 <tr className="uppercase text-[10px] tracking-wider text-slate-600 font-bold">
-                  <th className="py-2.5 px-3">Timestamp</th>
+                  <th className="py-2.5 px-3 sticky left-0 z-20 bg-slate-50">Timestamp</th>
+                  {logSensorColumns.map(col => (
+                    <th key={col.id} className="py-2.5 px-3 text-blue-700">
+                      {col.id}{col.unit ? ` (${col.unit})` : ''}
+                    </th>
+                  ))}
                   <th className="py-2.5 px-3 text-emerald-700">Battery</th>
                   <th className="py-2.5 px-3 text-blue-700">Signal (CSQ)</th>
                   <th className="py-2.5 px-3 text-amber-700">Enclosure Temp (°C)</th>
@@ -2108,7 +2694,7 @@ export default function DeviceDetailPage() {
                 </tr>
               ) : (
                 <tr className="uppercase text-[10px] tracking-wider text-slate-600 font-bold">
-                  <th className="py-2.5 px-3">Timestamp</th>
+                  <th className="py-2.5 px-3 sticky left-0 z-20 bg-slate-50">Timestamp</th>
                   <th className="py-2.5 px-3 text-indigo-700">Classification</th>
                   <th className="py-2.5 px-3 text-indigo-600">Event Type</th>
                   <th className="py-2.5 px-3 text-red-700">Rockfall Alarm / Seq</th>
@@ -2126,7 +2712,7 @@ export default function DeviceDetailPage() {
             <tbody className="divide-y divide-slate-100">
               {paginatedRows.length === 0 ? (
                 <tr>
-                  <td colSpan={isHealthView ? 6 : 12} className="py-8 text-center text-slate-400 text-xs">
+                  <td colSpan={isHealthView ? 6 + logSensorColumns.length : 12} className="py-8 text-center text-slate-400 text-xs">
                     {loading ? 'Fetching telemetry logs for this device...' : 'No telemetry records found for this period.'}
                   </td>
                 </tr>
@@ -2134,9 +2720,22 @@ export default function DeviceDetailPage() {
                 paginatedRows.map((r, i) => (
                   isHealthView ? (
                     <tr key={i} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-2 px-3 text-slate-600 font-medium font-sans">
+                      <td className="py-2 px-3 text-slate-600 font-medium font-sans sticky left-0 z-[1] bg-white">
                         {r.fullTime || r.time}
                       </td>
+                      {logSensorColumns.map((col) => {
+                        const sv = getRowSensorVal(r, col);
+                        return (
+                          <td
+                            key={col.id}
+                            className={`py-2 px-3 font-mono font-bold ${
+                              sv?.alarmActive ? 'text-red-600' : sv !== null ? 'text-blue-700' : 'text-slate-400'
+                            }`}
+                          >
+                            {sv !== null ? `${sv.value.toFixed(2)}${sv.unit ? ` ${sv.unit}` : ''}` : '--'}
+                          </td>
+                        );
+                      })}
                       <td className="py-2 px-3 text-emerald-700 font-semibold">
                         {formatBatteryPercentage(r.battery ?? r.batteryVoltage)}
                       </td>
@@ -2159,7 +2758,7 @@ export default function DeviceDetailPage() {
                     </tr>
                   ) : (
                   <tr key={i} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-2 px-3 text-slate-600 font-medium font-sans">
+                    <td className="py-2 px-3 text-slate-600 font-medium font-sans sticky left-0 z-[1] bg-white">
                       {r.fullTime || r.time}
                     </td>
                     <td className="py-2 px-3">

@@ -138,8 +138,8 @@ function StatusBadge({ status }) {
   }
   if (s === 'RESOLVED') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200 shadow-2xs">
-        <CheckCircle2 className="w-3.5 h-3.5 text-purple-600" />
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200 shadow-2xs">
+        <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />
         Resolved (Pending Admin)
       </span>
     );
@@ -778,14 +778,14 @@ export default function TicketsPage() {
         </div>
 
         {/* Pending Admin Review (Resolved by Field) */}
-        <div className="p-3.5 rounded-2xl bg-purple-50/60 border border-purple-200 shadow-2xs flex flex-col justify-between">
-          <div className="flex items-center justify-between text-purple-700">
+        <div className="p-3.5 rounded-2xl bg-sky-50/60 border border-sky-200 shadow-2xs flex flex-col justify-between">
+          <div className="flex items-center justify-between text-sky-700">
             <span className="text-xs font-semibold">Pending Admin</span>
-            <ShieldAlert className="w-4 h-4 text-purple-600" />
+            <ShieldAlert className="w-4 h-4 text-sky-600" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-purple-900">{stats.resolved || 0}</span>
-            <span className="text-[11px] text-purple-700 font-medium">Awaiting review</span>
+            <span className="text-2xl font-bold text-sky-900">{stats.resolved || 0}</span>
+            <span className="text-[11px] text-sky-700 font-medium">Awaiting review</span>
           </div>
         </div>
 
@@ -1009,7 +1009,7 @@ export default function TicketsPage() {
                             <span className="text-slate-400">No device attached</span>
                           )}
                           {t.resolutionImages && t.resolutionImages.length > 0 && (
-                            <span className="inline-flex items-center gap-0.5 text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200 font-medium">
+                            <span className="inline-flex items-center gap-0.5 text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200 font-medium">
                               <ImageIcon className="w-3 h-3" />
                               {t.resolutionImages.length} photo{t.resolutionImages.length > 1 ? 's' : ''}
                             </span>
@@ -1104,7 +1104,7 @@ export default function TicketsPage() {
                                 });
                                 setResolveModalOpen(true);
                               }}
-                              className="px-2 py-1 text-[11px] font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 rounded-lg border border-purple-200 transition-colors"
+                              className="px-2 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg border border-blue-200 transition-colors cursor-pointer"
                               title="Submit Site Resolution"
                             >
                               Resolve
@@ -1326,28 +1326,28 @@ export default function TicketsPage() {
 
               {/* ── Field Resolution Section ──────────────────────── */}
               {(selectedTicket.siteRemarks || (selectedTicket.resolutionImages && selectedTicket.resolutionImages.length > 0)) && (
-                <div className="p-4 rounded-xl border border-purple-200 bg-purple-50/40 space-y-3">
+                <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/40 space-y-3">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-bold text-purple-900 uppercase tracking-wider flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-purple-600" />
+                    <h4 className="text-xs font-bold text-blue-900 uppercase tracking-wider flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-blue-600" />
                       Field Site Resolution Report
                     </h4>
                     {selectedTicket.resolvedAt && (
-                      <span className="text-[11px] text-purple-700 font-medium">
+                      <span className="text-[11px] text-blue-700 font-medium">
                         Resolved: {formatDateTime(selectedTicket.resolvedAt)}
                       </span>
                     )}
                   </div>
 
                   {selectedTicket.siteRemarks && (
-                    <div className="text-xs text-purple-950 bg-white p-3 rounded-lg border border-purple-200 leading-relaxed">
-                      <strong className="block text-[11px] text-purple-800 font-bold mb-1">Technician Remarks:</strong>
+                    <div className="text-xs text-slate-800 bg-white p-3 rounded-lg border border-blue-200 leading-relaxed">
+                      <strong className="block text-[11px] text-blue-800 font-bold mb-1">Technician Remarks:</strong>
                       {selectedTicket.siteRemarks}
                     </div>
                   )}
 
                   {selectedTicket.correctiveAction && (
-                    <div className="text-xs text-slate-700 bg-white p-2.5 rounded-lg border border-purple-100">
+                    <div className="text-xs text-slate-700 bg-white p-2.5 rounded-lg border border-blue-100">
                       <strong className="text-slate-900">Corrective Action Taken: </strong>
                       {selectedTicket.correctiveAction}
                     </div>
@@ -1356,7 +1356,7 @@ export default function TicketsPage() {
                   {/* Resolution Image Gallery */}
                   {selectedTicket.resolutionImages && selectedTicket.resolutionImages.length > 0 && (
                     <div className="space-y-1.5 pt-1">
-                      <span className="text-[11px] font-bold text-purple-900 block">
+                      <span className="text-[11px] font-bold text-blue-900 block">
                         Site Evidence Photos ({selectedTicket.resolutionImages.length}):
                       </span>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -1364,7 +1364,7 @@ export default function TicketsPage() {
                           <div
                             key={i}
                             onClick={() => setLightboxImage(formatAssetUrl(imgUrl))}
-                            className="relative h-24 rounded-lg overflow-hidden border border-purple-200 bg-slate-100 group cursor-pointer shadow-2xs hover:shadow-md transition-all"
+                            className="relative h-24 rounded-lg overflow-hidden border border-blue-200 bg-slate-100 group cursor-pointer shadow-2xs hover:shadow-md transition-all"
                           >
                             <img
                               src={formatAssetUrl(imgUrl)}
@@ -1456,7 +1456,7 @@ export default function TicketsPage() {
                   <button
                     type="submit"
                     disabled={!commentText.trim()}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-slate-800 hover:bg-slate-900 rounded-xl disabled:opacity-50 transition-all cursor-pointer"
+                    className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl disabled:opacity-50 transition-all cursor-pointer"
                   >
                     Post Note
                   </button>
@@ -1485,7 +1485,7 @@ export default function TicketsPage() {
                       });
                       setResolveModalOpen(true);
                     }}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-md shadow-purple-600/20 transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
+                    className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Submit Site Resolution</span>
@@ -1703,14 +1703,14 @@ export default function TicketsPage() {
       {resolveModalOpen && selectedTicket && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 animate-in zoom-in-95 duration-150">
-            <div className="p-5 border-b border-purple-100 flex items-center justify-between bg-purple-50/70">
+            <div className="p-5 border-b border-blue-100 flex items-center justify-between bg-blue-50/70">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
                   <CheckCircle2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-purple-950">Submit Site Resolution</h3>
-                  <p className="text-xs text-purple-700 font-mono">{selectedTicket.incidentCode}</p>
+                  <h3 className="text-sm font-bold text-slate-900">Submit Site Resolution</h3>
+                  <p className="text-xs text-blue-700 font-mono">{selectedTicket.incidentCode}</p>
                 </div>
               </div>
               <button
@@ -1734,7 +1734,7 @@ export default function TicketsPage() {
                   value={resolveForm.siteRemarks}
                   onChange={e => setResolveForm({ ...resolveForm, siteRemarks: e.target.value })}
                   placeholder="Detail the work carried out on site (e.g. tightened M16 bolts to 120 Nm, replaced gasket, re-calibrated zero reference at 0.005°)..."
-                  className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                  className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                 />
               </div>
 
@@ -1746,7 +1746,7 @@ export default function TicketsPage() {
                   value={resolveForm.correctiveAction}
                   onChange={e => setResolveForm({ ...resolveForm, correctiveAction: e.target.value })}
                   placeholder="e.g. Replaced mounting plate and re-torqued anchor fasteners"
-                  className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
+                  className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                 />
               </div>
 
@@ -1757,11 +1757,11 @@ export default function TicketsPage() {
                 </label>
                 <div
                   onClick={() => fileInputRef.current?.click()}
-                  className="border-2 border-dashed border-purple-200 hover:border-purple-400 bg-purple-50/30 rounded-xl p-4 text-center cursor-pointer transition-colors group"
+                  className="border-2 border-dashed border-blue-200 hover:border-blue-400 bg-blue-50/30 rounded-xl p-4 text-center cursor-pointer transition-colors group"
                 >
-                  <Camera className="w-6 h-6 text-purple-600 mx-auto mb-1 group-hover:scale-110 transition-transform" />
-                  <span className="text-xs font-semibold text-purple-900 block">Click to upload photos</span>
-                  <span className="text-[11px] text-purple-600 block mt-0.5">JPG, PNG, or mobile camera capture</span>
+                  <Camera className="w-6 h-6 text-blue-600 mx-auto mb-1 group-hover:scale-110 transition-transform" />
+                  <span className="text-xs font-semibold text-blue-900 block">Click to upload photos</span>
+                  <span className="text-[11px] text-blue-600 block mt-0.5">JPG, PNG, or mobile camera capture</span>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -1802,7 +1802,7 @@ export default function TicketsPage() {
                 <button
                   type="submit"
                   disabled={actionLoading}
-                  className="px-5 py-2 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-md shadow-purple-600/20 transition-all cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
                 >
                   {actionLoading ? 'Submitting...' : 'Submit Resolution'}
                 </button>
@@ -1840,7 +1840,7 @@ export default function TicketsPage() {
                 <strong className="block text-slate-900 font-bold mb-1">Technician Resolution:</strong>
                 <p className="italic">{selectedTicket.siteRemarks || 'Site inspection completed.'}</p>
                 {selectedTicket.resolutionImages && selectedTicket.resolutionImages.length > 0 && (
-                  <span className="text-[11px] text-purple-700 font-semibold block mt-1">
+                  <span className="text-[11px] text-blue-700 font-semibold block mt-1">
                     ✓ {selectedTicket.resolutionImages.length} site evidence photo(s) submitted
                   </span>
                 )}

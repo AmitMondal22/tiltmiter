@@ -1,5 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import { PageSkeleton } from './components/SkeletonLoader';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -48,7 +48,6 @@ function PageLoader() {
 
 function MainLayout() {
   const { user, logout } = useAuth();
-  const location = useLocation();
   const [devices, setDevices] = useState([]);
   const [currentDevice, setCurrentDevice] = useState(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -61,12 +60,7 @@ function MainLayout() {
     }
   });
 
-  // Dashboard and Digital Twin stay in their original light design
-  const isExcludedThemeRoute =
-    location.pathname === '/' ||
-    location.pathname === '/dashboard' ||
-    location.pathname.startsWith('/digital-twin');
-  const effectiveTheme = isExcludedThemeRoute ? 'light' : theme;
+  const effectiveTheme = theme;
 
   const toggleTheme = () => {
     setTheme(prev => {
@@ -111,10 +105,9 @@ function MainLayout() {
 
   return (
     <div
-      className={`h-screen overflow-hidden flex font-sans ${isExcludedThemeRoute
-          ? 'bg-[#f8fafc] text-slate-900'
-          : `app-theme-scope ${effectiveTheme === 'dark' ? 'dark bg-slate-900 text-slate-200' : 'bg-[#f8fafc] text-slate-900'}`
-        }`}
+      className={`h-screen overflow-hidden flex font-sans app-theme-scope ${
+        effectiveTheme === 'dark' ? 'dark bg-[#0b0c0e] text-zinc-200' : 'bg-[#f8fafc] text-slate-900'
+      }`}
     >
       {/* Sidebar Navigation */}
       <Sidebar
@@ -126,7 +119,7 @@ function MainLayout() {
         logout={logout}
         theme={theme}
         onToggleTheme={toggleTheme}
-        isThemeLockedLight={isExcludedThemeRoute}
+        isThemeLockedLight={false}
       />
 
       {/* Main Content Area */}

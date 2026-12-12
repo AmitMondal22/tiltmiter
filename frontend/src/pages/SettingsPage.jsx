@@ -14,7 +14,7 @@ const MAX_LOGO_SIZE_BYTES = 2.5 * 1024 * 1024; // 2.5 MB
 
 export default function SettingsPage() {
   const { user, updateOrgLogo } = useAuth();
-  const cardCls = 'rounded-2xl border p-5 transition-all bg-white border-slate-200/80 text-slate-900 shadow-xs';
+  const cardCls = 'rounded-2xl border p-5 transition-all bg-white border-slate-200 text-slate-900 shadow-xs';
 
   const fileInputRef = useRef(null);
   const [currentLogo, setCurrentLogo] = useState(user?.Organization?.logoUrl || user?.organizationLogo || null);
@@ -183,21 +183,21 @@ export default function SettingsPage() {
       )}
 
       {/* Top Header Row */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-black tracking-tight text-slate-950 flex items-center gap-2">
-            <Settings className="w-6 h-6 text-blue-600" />
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+            <Settings className="w-5 h-5 text-blue-600" />
             <span>Platform & Organization Settings</span>
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 font-medium mt-0.5">
             Custom brand logo upload, telemetry sampling rates, and sensor calibrations
           </p>
         </div>
 
-        {/* Black Pill Save Button */}
+        {/* Save Action Button */}
         <button
           onClick={handleSave}
-          className="flex items-center gap-1.5 px-5 py-2.5 bg-black text-white font-bold text-xs rounded-xl shadow-xs hover:bg-neutral-800 transition-all cursor-pointer"
+          className="flex items-center gap-1.5 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
         >
           <Save className="w-4 h-4" />
           <span>Save Preferences</span>
@@ -210,13 +210,13 @@ export default function SettingsPage() {
           <div className="flex items-center gap-2">
             <ImageIcon className="w-5 h-5 text-blue-600" />
             <div>
-              <h3 className="text-sm font-black text-slate-950">Organization Brand Logo</h3>
+              <h3 className="text-sm font-bold text-slate-900">Organization Brand Logo</h3>
               <p className="text-[11px] text-slate-500">
                 Upload a custom logo to display across your platform navigation, login, and reports
               </p>
             </div>
           </div>
-          <div className="text-[11px] font-bold text-slate-500 font-mono bg-slate-100 px-2.5 py-1 rounded-lg">
+          <div className="text-[11px] font-semibold text-blue-700 font-mono bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-lg">
             Max Size: 2.5 MB
           </div>
         </div>
@@ -238,7 +238,7 @@ export default function SettingsPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
           {/* Logo Display Box */}
-          <div className="flex flex-col items-center justify-center p-6 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/70 text-center min-h-[160px]">
+          <div className="flex flex-col items-center justify-center p-6 rounded-2xl border-2 border-dashed border-blue-200/80 bg-blue-50/30 text-center min-h-[160px]">
             <div className="text-[10px] uppercase tracking-wider font-extrabold text-slate-400 mb-2">
               {logoPreview ? 'New Logo Preview' : currentLogo ? 'Active Organization Logo' : 'Default Platform Logo'}
             </div>
@@ -332,16 +332,16 @@ export default function SettingsPage() {
       {/* 2. Hardware Telemetry Sampling & Storage */}
       <div className={cardCls}>
         <div className="flex items-center gap-2 mb-3">
-          <Sliders className="w-4 h-4 text-slate-700" />
-          <h3 className="text-sm font-bold text-slate-950">Hardware Telemetry Sampling & Ingestion</h3>
+          <Sliders className="w-4 h-4 text-blue-600" />
+          <h3 className="text-sm font-bold text-slate-900">Hardware Telemetry Sampling & Ingestion</h3>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-          <div className="p-4 rounded-xl border border-slate-100 bg-slate-50/60 space-y-2">
-            <label className="block font-bold">Telemetry Ingestion Interval (ms)</label>
+          <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-2">
+            <label className="block font-semibold text-slate-700">Telemetry Ingestion Interval (ms)</label>
             <select
               value={samplingRate}
               onChange={e => setSamplingRate(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono font-bold"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500"
             >
               <option value="500">500 ms (High Frequency)</option>
               <option value="1000">1000 ms (Standard Real-time)</option>
@@ -349,12 +349,12 @@ export default function SettingsPage() {
             </select>
           </div>
 
-          <div className="p-4 rounded-xl border border-slate-100 bg-slate-50/60 space-y-2">
-            <label className="block font-bold">Data Retention Policy</label>
+          <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-2">
+            <label className="block font-semibold text-slate-700">Data Retention Policy</label>
             <select
               value={retentionDays}
               onChange={e => setRetentionDays(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono font-bold"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500"
             >
               <option value="90">90 Days</option>
               <option value="365">365 Days (1 Year)</option>
@@ -367,19 +367,19 @@ export default function SettingsPage() {
       {/* 3. Automatic Drift Calibration */}
       <div className={cardCls}>
         <div className="flex items-center gap-2 mb-3">
-          <Shield className="w-4 h-4 text-slate-700" />
-          <h3 className="text-sm font-bold text-slate-950">Sensor Calibration & Baseline</h3>
+          <Shield className="w-4 h-4 text-blue-600" />
+          <h3 className="text-sm font-bold text-slate-900">Sensor Calibration & Baseline</h3>
         </div>
-        <div className="flex items-center justify-between p-4 rounded-xl border border-slate-100 bg-slate-50/60 text-xs">
+        <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200/80 bg-slate-50/60 text-xs">
           <div>
-            <div className="font-bold text-slate-900">Auto Zero Offset Compensation</div>
+            <div className="font-semibold text-slate-900">Auto Zero Offset Compensation</div>
             <div className="text-slate-500 text-[11px]">Auto-compensate initial structural baseline offsets upon deployment</div>
           </div>
           <button
             type="button"
             onClick={() => setAutoZeroOffset(!autoZeroOffset)}
-            className={`px-4 py-2 rounded-xl font-bold font-mono text-xs border transition-all cursor-pointer ${
-              autoZeroOffset ? 'bg-black text-white shadow-xs' : 'bg-slate-200 text-slate-700'
+            className={`px-4 py-2 rounded-xl font-semibold font-mono text-xs border transition-all cursor-pointer ${
+              autoZeroOffset ? 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600 shadow-xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-200'
             }`}
           >
             {autoZeroOffset ? 'ENABLED' : 'DISABLED'}
@@ -393,7 +393,7 @@ export default function SettingsPage() {
           <div className="flex items-center gap-2">
             <Mail className="w-5 h-5 text-blue-600" />
             <div>
-              <h3 className="text-sm font-black text-slate-950">Automated Email Alerts & Sender SMTP</h3>
+              <h3 className="text-sm font-bold text-slate-900">Automated Email Alerts & Sender SMTP</h3>
               <p className="text-[11px] text-slate-500">
                 Configure outgoing SMTP mail server and multi-recipient instant alert dispatch
               </p>
@@ -402,10 +402,10 @@ export default function SettingsPage() {
           <div className="flex items-center gap-2">
             <a
               href="#/alarms"
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-bold transition-all shadow-2xs"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition-all shadow-2xs"
             >
               <span>Manage Distribution List</span>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
+              <ExternalLink className="w-3.5 h-3.5 text-blue-600" />
             </a>
           </div>
         </div>

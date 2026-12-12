@@ -17,7 +17,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 
 export default function AlarmsPage() {
-  const cardCls = 'rounded-2xl border border-slate-200 bg-white p-5 text-black shadow-xs';
+  const cardCls = 'rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs';
   const { user } = useAuth();
 
   // Active view tab: 'rules' | 'feed' (Direct Instant Alert Dispatch removed per requirement)
@@ -337,7 +337,7 @@ export default function AlarmsPage() {
   const totalNotificationEmails = new Set(rules.flatMap(r => r.emails || [])).size;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12 font-sans">
+    <div className="space-y-6 pb-12 font-sans">
       {/* Toast Notification */}
       {toast.text && (
         <div className={`fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium transition-all duration-300 animate-slide-in ${
@@ -378,7 +378,7 @@ export default function AlarmsPage() {
         <div className={cardCls}>
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-xs font-medium uppercase tracking-wider">Recipient Emails</span>
-            <Mail className="w-4 h-4 text-purple-600" />
+            <Mail className="w-4 h-4 text-blue-600" />
           </div>
           <div className="text-2xl font-bold text-slate-900">{totalNotificationEmails}</div>
           <div className="text-[11px] text-slate-500 mt-1">Unique alert subscribers</div>
@@ -605,7 +605,7 @@ export default function AlarmsPage() {
                           {/* Col 6: Recipients */}
                           <td className="px-4 py-4 align-middle">
                             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 mb-1">
-                              <Mail className="w-4 h-4 text-purple-600 shrink-0" />
+                              <Mail className="w-4 h-4 text-blue-600 shrink-0" />
                               <span>{emailCount} Email{emailCount !== 1 ? 's' : ''}</span>
                             </div>
                             <div className="text-xs text-slate-600 font-mono break-all max-w-[200px]">
@@ -918,7 +918,7 @@ export default function AlarmsPage() {
               {/* Field 3: Add Multiple Recipient Emails */}
               <div>
                 <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block mb-1.5 flex items-center gap-1.5">
-                  <Mail className="w-3.5 h-3.5 text-purple-600" />
+                  <Mail className="w-3.5 h-3.5 text-blue-600" />
                   Recipient Email Addresses ({formEmails.length}) <span className="text-rose-500">*</span>
                 </label>
 
@@ -934,7 +934,7 @@ export default function AlarmsPage() {
                   <button
                     type="button"
                     onClick={handleAddEmail}
-                    className="px-3.5 py-1.5 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-xl transition-colors cursor-pointer"
+                    className="px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors cursor-pointer"
                   >
                     + Add
                   </button>
@@ -946,12 +946,12 @@ export default function AlarmsPage() {
                     <span className="text-xs text-rose-500 italic">Please add at least one recipient email address.</span>
                   ) : (
                     formEmails.map(em => (
-                      <span key={em} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-purple-200 text-purple-700 text-xs font-medium shadow-2xs">
+                      <span key={em} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium shadow-2xs">
                         <span>{em}</span>
                         <button
                           type="button"
                           onClick={() => handleRemoveEmail(em)}
-                          className="text-purple-400 hover:text-rose-600 cursor-pointer ml-1"
+                          className="text-blue-400 hover:text-rose-600 cursor-pointer ml-1"
                         >
                           <X className="w-3 h-3" />
                         </button>

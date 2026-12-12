@@ -163,7 +163,7 @@ export default function ChannelMappingPage() {
     'w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500 transition-colors';
 
   return (
-    <div className="max-w-7xl mx-auto space-y-4 font-sans">
+    <div className="space-y-4 font-sans">
       <InstrumentationHeader
         breadcrumb="Instrumentation / Channel Mapping"
         title="Channel Mapping"

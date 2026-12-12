@@ -34,6 +34,7 @@ import {
   Moon
 } from 'lucide-react';
 import appLogo from '../assets/logo/logo250x150.png';
+import appLogoDark from '../assets/logo/logo250x150-dark.png';
 import { formatAssetUrl } from '../api/apiClient';
 
 const TOP_NAV_ITEMS = [
@@ -194,8 +195,8 @@ export default function Sidebar({
           ? 'justify-center px-2 py-2.5 relative'
           : `justify-between ${nested ? 'pl-6 pr-3 py-2' : 'px-3.5 py-2.5'}`
           } rounded-xl text-xs font-medium transition-all cursor-pointer ${active
-            ? 'bg-blue-50 text-blue-600 font-semibold dark:bg-blue-950/60 dark:text-blue-400'
-            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
+            ? 'bg-blue-50 text-blue-600 font-semibold dark:bg-blue-500/15 dark:text-blue-400'
+            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/70'
           }`}
       >
         <div className="flex items-center gap-3 min-w-0">
@@ -225,51 +226,54 @@ export default function Sidebar({
       )}
 
       <aside
-        className={`fixed md:static inset-y-0 left-0 z-50 h-screen overflow-hidden flex flex-col justify-between border-r border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 transition-all duration-200 select-none ${mobileOpen ? 'translate-x-0 w-64 shadow-2xl' : '-translate-x-full md:translate-x-0'
+        className={`fixed md:static inset-y-0 left-0 z-50 h-screen overflow-hidden flex flex-col justify-between border-r border-slate-200/80 dark:border-zinc-800 bg-white dark:bg-[#0b0c0e] text-slate-800 dark:text-zinc-200 transition-all duration-200 select-none ${mobileOpen ? 'translate-x-0 w-64 shadow-2xl' : '-translate-x-full md:translate-x-0'
           } ${desktopOpen ? 'md:w-64' : 'md:w-[72px]'
           }`}
       >
         {/* Top Logo & Platform Title + Desktop Show/Hide Icon Button */}
-        <div className={`${isCompact ? 'p-3' : 'p-4 pb-3'} border-b border-slate-100 dark:border-slate-800 flex flex-col items-center justify-center w-full relative`}>
+        <div className={`${isCompact ? 'p-3' : 'p-4 pb-3'} border-b border-slate-100 dark:border-zinc-800 flex flex-col items-center justify-center w-full relative`}>
           {onToggleDesktop && (
             <button
               type="button"
               onClick={onToggleDesktop}
-              className={`hidden md:flex items-center justify-center p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer ${isCompact ? '' : 'absolute top-2.5 right-2.5'
+              className={`hidden md:flex items-center justify-center p-1.5 rounded-lg text-slate-500 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-zinc-100 hover:bg-blue-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer ${isCompact ? '' : 'absolute top-2.5 right-2.5'
                 }`}
               title={desktopOpen ? 'Show Icons Only' : 'Show Full Sidebar'}
             >
               {desktopOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
             </button>
           )}
-          {!isCompact && (
-            <>
-              <div className="w-full flex items-center justify-center">
-                <img
-                  src={
-                    isSuperAdmin
-                      ? appLogo
-                      : (formatAssetUrl(user?.Organization?.logoUrl) ||
-                        formatAssetUrl(user?.organizationLogo) ||
-                        formatAssetUrl(localStorage.getItem('tiltmeter_org_logo')) ||
-                        appLogo)
-                  }
-                  alt={isSuperAdmin ? 'Platform Logo' : (user?.Organization?.name || 'Organization Logo')}
-                  onError={(e) => {
-                    if (e.currentTarget.src !== appLogo) {
-                      e.currentTarget.src = appLogo;
+          {!isCompact && (() => {
+            const activeDefaultLogo = theme === 'dark' ? appLogoDark : appLogo;
+            return (
+              <>
+                <div className="w-full flex items-center justify-center">
+                  <img
+                    src={
+                      isSuperAdmin
+                        ? activeDefaultLogo
+                        : (formatAssetUrl(user?.Organization?.logoUrl) ||
+                          formatAssetUrl(user?.organizationLogo) ||
+                          formatAssetUrl(localStorage.getItem('tiltmeter_org_logo')) ||
+                          activeDefaultLogo)
                     }
-                  }}
-                  className="w-full max-h-16 object-contain transition-all"
-                />
-              </div>
-              {!isSuperAdmin && (user?.Organization?.name || localStorage.getItem('tiltmeter_org_name')) && (
-                <div className="mt-2 text-[10px] font-black tracking-wide text-slate-600 uppercase text-center truncate max-w-full px-2">
-                  {user?.Organization?.name || localStorage.getItem('tiltmeter_org_name')}
+                    alt={isSuperAdmin ? 'Platform Logo' : (user?.Organization?.name || 'Organization Logo')}
+                    onError={(e) => {
+                      if (e.currentTarget.src !== activeDefaultLogo) {
+                        e.currentTarget.src = activeDefaultLogo;
+                      }
+                    }}
+                    className="w-full max-h-16 object-contain transition-all"
+                  />
                 </div>
-              )}
-            </>
-          )}
+                {!isSuperAdmin && (user?.Organization?.name || localStorage.getItem('tiltmeter_org_name')) && (
+                  <div className="mt-2 text-[10px] font-black tracking-wide text-slate-600 dark:text-zinc-400 uppercase text-center truncate max-w-full px-2">
+                    {user?.Organization?.name || localStorage.getItem('tiltmeter_org_name')}
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
 
         {/* Navigation Menu with Sections */}
@@ -279,19 +283,19 @@ export default function Sidebar({
           {/* Project & Site Section (/projects, /sites) */}
           <div className="pt-1.5 pb-1">
             {isCompact ? (
-              <div className="border-y border-slate-100 py-1.5 my-1 space-y-1" title="Project & Site">
+              <div className="border-y border-slate-100 dark:border-zinc-800 py-1.5 my-1 space-y-1" title="Project & Site">
                 {PROJECT_SITE_SECTION.items.map(item => renderNavButton(item))}
               </div>
             ) : (
-              <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-1 space-y-0.5">
+              <div className="rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-900/70 p-1 space-y-0.5">
                 <button
                   type="button"
                   onClick={() => setProjectSiteOpen(prev => !prev)}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${projectSiteHasActive ? 'text-blue-600 bg-blue-50/70 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${projectSiteHasActive ? 'text-blue-600 dark:text-blue-400 bg-blue-50/70 dark:bg-blue-500/15 font-semibold' : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-100/70 dark:hover:bg-zinc-800/80'
                     }`}
                 >
                   <span className="flex items-center gap-3">
-                    <PROJECT_SITE_SECTION.icon className={`w-4 h-4 ${projectSiteHasActive ? 'text-blue-600' : 'text-slate-500'}`} />
+                    <PROJECT_SITE_SECTION.icon className={`w-4 h-4 ${projectSiteHasActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-zinc-400'}`} />
                     <span>{PROJECT_SITE_SECTION.label}</span>
                   </span>
                   {projectSiteOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
@@ -308,19 +312,19 @@ export default function Sidebar({
           {/* Devices Section (/devices/registration, /devices/configuration) */}
           <div className="pb-1">
             {isCompact ? (
-              <div className="border-b border-slate-100 pb-1.5 mb-1 space-y-1" title="Devices">
+              <div className="border-b border-slate-100 dark:border-zinc-800 pb-1.5 mb-1 space-y-1" title="Devices">
                 {DEVICES_SECTION.items.map(item => renderNavButton(item))}
               </div>
             ) : (
-              <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-1 space-y-0.5">
+              <div className="rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-900/70 p-1 space-y-0.5">
                 <button
                   type="button"
                   onClick={() => setDevicesOpen(prev => !prev)}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${devicesHasActive ? 'text-blue-600 bg-blue-50/70 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${devicesHasActive ? 'text-blue-600 dark:text-blue-400 bg-blue-50/70 dark:bg-blue-500/15 font-semibold' : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-100/70 dark:hover:bg-zinc-800/80'
                     }`}
                 >
                   <span className="flex items-center gap-3">
-                    <DEVICES_SECTION.icon className={`w-4 h-4 ${devicesHasActive ? 'text-blue-600' : 'text-slate-500'}`} />
+                    <DEVICES_SECTION.icon className={`w-4 h-4 ${devicesHasActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-zinc-400'}`} />
                     <span>{DEVICES_SECTION.label}</span>
                   </span>
                   {devicesOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
@@ -337,19 +341,19 @@ export default function Sidebar({
           {/* Instrumentation Section */}
           <div className="pb-1">
             {isCompact ? (
-              <div className="border-b border-slate-100 pb-1.5 mb-1 space-y-1" title="Instrumentation">
+              <div className="border-b border-slate-100 dark:border-zinc-800 pb-1.5 mb-1 space-y-1" title="Instrumentation">
                 {INSTRUMENTATION_SECTION.items.map(item => renderNavButton(item))}
               </div>
             ) : (
-              <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-1 space-y-0.5">
+              <div className="rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-900/70 p-1 space-y-0.5">
                 <button
                   type="button"
                   onClick={() => setInstrumentationOpen(prev => !prev)}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${instrumentationHasActive ? 'text-blue-600 bg-blue-50/70 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${instrumentationHasActive ? 'text-blue-600 dark:text-blue-400 bg-blue-50/70 dark:bg-blue-500/15 font-semibold' : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-100/70 dark:hover:bg-zinc-800/80'
                     }`}
                 >
                   <span className="flex items-center gap-3">
-                    <INSTRUMENTATION_SECTION.icon className={`w-4 h-4 ${instrumentationHasActive ? 'text-blue-600' : 'text-slate-500'}`} />
+                    <INSTRUMENTATION_SECTION.icon className={`w-4 h-4 ${instrumentationHasActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-zinc-400'}`} />
                     <span>{INSTRUMENTATION_SECTION.label}</span>
                   </span>
                   {instrumentationOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
@@ -368,19 +372,19 @@ export default function Sidebar({
           {/* Reports Section (/reports, /reports/custom, /reports/custom/new) */}
           <div className="pt-1 pb-1">
             {isCompact ? (
-              <div className="border-y border-slate-100 py-1.5 my-1 space-y-1" title="Reports">
+              <div className="border-y border-slate-100 dark:border-zinc-800 py-1.5 my-1 space-y-1" title="Reports">
                 {REPORTS_SECTION.items.map(item => renderNavButton(item))}
               </div>
             ) : (
-              <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-1 space-y-0.5">
+              <div className="rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-900/70 p-1 space-y-0.5">
                 <button
                   type="button"
                   onClick={() => setReportsOpen(prev => !prev)}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${reportsHasActive ? 'text-blue-600 bg-blue-50/70 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${reportsHasActive ? 'text-blue-600 dark:text-blue-400 bg-blue-50/70 dark:bg-blue-500/15 font-semibold' : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-100/70 dark:hover:bg-zinc-800/80'
                     }`}
                 >
                   <span className="flex items-center gap-3">
-                    <REPORTS_SECTION.icon className={`w-4 h-4 ${reportsHasActive ? 'text-blue-600' : 'text-slate-500'}`} />
+                    <REPORTS_SECTION.icon className={`w-4 h-4 ${reportsHasActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-zinc-400'}`} />
                     <span>{REPORTS_SECTION.label}</span>
                   </span>
                   {reportsOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
@@ -398,7 +402,7 @@ export default function Sidebar({
         </nav>
 
         {/* Bottom Section: Theme Toggle, System Operational Card & User Card */}
-        <div className={`${isCompact ? 'p-2' : 'p-3'} border-t border-slate-100 dark:border-slate-800 space-y-2`}>
+        <div className={`${isCompact ? 'p-2' : 'p-3'} border-t border-slate-100 dark:border-zinc-800 space-y-2`}>
           {/* Light / Dark Theme Mode Toggle */}
           {onToggleTheme && (
             <button
@@ -411,22 +415,22 @@ export default function Sidebar({
                   ? 'Switch to Light Mode'
                   : 'Switch to Dark Mode'
               }
-              className={`w-full flex items-center ${isCompact ? 'justify-center p-2' : 'justify-between px-2.5 py-2'} rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors cursor-pointer`}
+              className={`w-full flex items-center ${isCompact ? 'justify-center p-2' : 'justify-between px-2.5 py-2'} rounded-xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-100 dark:border-zinc-800 hover:bg-slate-100/80 dark:hover:bg-zinc-800 transition-colors cursor-pointer`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className={`w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 ${
                   theme === 'dark'
-                    ? 'bg-slate-700 text-amber-300'
+                    ? 'bg-zinc-800 text-amber-300'
                     : 'bg-amber-50 text-amber-600'
                 }`}>
                   {theme === 'dark' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
                 </div>
                 {!isCompact && (
                   <div className="text-left min-w-0">
-                    <div className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 leading-tight">
+                    <div className="text-[11px] font-semibold text-slate-900 dark:text-zinc-100 leading-tight">
                       {theme === 'dark' ? 'Dark Mode' : 'Light Mode'}
                     </div>
-                    <div className="text-[9px] text-slate-500 dark:text-slate-400 leading-tight truncate">
+                    <div className="text-[9px] text-slate-500 dark:text-zinc-400 leading-tight truncate">
                       {isThemeLockedLight ? 'Light fixed on this page' : 'Click to switch theme'}
                     </div>
                   </div>
@@ -447,15 +451,15 @@ export default function Sidebar({
           {/* System Status Operational Card */}
           <div
             title="System Status: All Systems Operational"
-            className={`flex items-center ${isCompact ? 'justify-center p-2' : 'gap-2.5 p-2.5'} rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800`}
+            className={`flex items-center ${isCompact ? 'justify-center p-2' : 'gap-2.5 p-2.5'} rounded-xl bg-slate-50 dark:bg-zinc-900/70 border border-slate-100 dark:border-zinc-800`}
           >
             <div className="w-6 h-6 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
               <CheckCircle className="w-3.5 h-3.5" />
             </div>
             {!isCompact && (
               <div>
-                <div className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 leading-tight">System Status</div>
-                <div className="text-[9px] text-slate-500 dark:text-slate-400 font-normal leading-tight">All Systems Operational</div>
+                <div className="text-[11px] font-semibold text-slate-900 dark:text-zinc-100 leading-tight">System Status</div>
+                <div className="text-[9px] text-slate-500 dark:text-zinc-400 font-normal leading-tight">All Systems Operational</div>
               </div>
             )}
           </div>
@@ -464,7 +468,7 @@ export default function Sidebar({
           <div
             onClick={logout}
             title="Click to Sign Out"
-            className={`flex items-center ${isCompact ? 'justify-center p-2' : 'justify-between p-2'} rounded-xl border border-slate-100 dark:border-slate-800 hover:bg-red-50/50 dark:hover:bg-red-950/30 hover:border-red-100 dark:hover:border-red-900/50 cursor-pointer transition-colors group`}
+            className={`flex items-center ${isCompact ? 'justify-center p-2' : 'justify-between p-2'} rounded-xl border border-slate-100 dark:border-zinc-800 hover:bg-red-50/50 dark:hover:bg-red-950/25 hover:border-red-100 dark:hover:border-red-900/40 cursor-pointer transition-colors group`}
           >
             {isCompact ? (
               <LogOut className="w-4 h-4 text-slate-500 dark:text-slate-400 group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors" />

@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Plus, Edit, Trash2, Sliders, CheckCircle2, ChevronRight, ChevronDown, X, AlertTriangle, Loader2, Camera, Upload, Cpu,
+  Edit, Trash2, Sliders, CheckCircle2, ChevronRight, ChevronDown, X, AlertTriangle, Loader2, Camera, Upload, Cpu,
   Eye, Wifi, Battery, RefreshCw, TrendingUp, Search, ArrowUpDown, Server, Radio, Mountain, Gauge
 } from 'lucide-react';
 import { getDevices, getSites, getStructures, getOrganizations, getProjects, createDevice, updateDevice, deleteDevice, configureDeviceTelemetry, formatAssetUrl } from '../api/apiClient';
 import { formatBatteryPercentage, formatCSQPercentage } from '../utils/telemetryHelper';
 import { formatFullDateTime } from '../utils/dateHelper';
-import { ddToDms, dmsToDd, formatLatLngPair, getStoredCoordFormat, setStoredCoordFormat } from '../utils/coordinateHelper';
 
 const DEVICE_CATEGORIES = ['Datalogger', 'Standalone device', 'Gateway'];
 const DEVICE_MODELS = [
@@ -54,14 +53,10 @@ export default function DevicesPage() {
   const [selectedDevice, setSelectedDevice] = useState(null);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState({ type: '', text: '' });
-  const [coordViewFormat, setCoordViewFormat] = useState(getStoredCoordFormat);
   const [tableSearch, setTableSearch] = useState('');
   const [entriesLimit, setEntriesLimit] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
   const [sortConfig, setSortConfig] = useState({ key: 'id', dir: 'asc' });
-  const [coordInputType, setCoordInputType] = useState(() => getStoredCoordFormat());
-  const [dmsLat, setDmsLat] = useState({ deg: '', min: '', sec: '', dir: 'N' });
-  const [dmsLng, setDmsLng] = useState({ deg: '', min: '', sec: '', dir: 'E' });
 
   const [quickReg, setQuickReg] = useState({
     id: '',
@@ -139,21 +134,6 @@ export default function DevicesPage() {
   useEffect(() => {
     loadData();
   }, []);
-
-  const handleOpenAdd = () => {
-    setEditingDevice(null);
-    setFormData({
-      id: '',
-      name: '',
-      serialNumber: '',
-      category: 'Datalogger',
-      deviceModel: 'GNX-GEO8',
-      protocol: 'LoRaWAN',
-      networkIdentity: '',
-      imageUrl: '',
-    });
-    setModalOpen(true);
-  };
 
   const handleOpenEdit = (dev, e) => {
     e?.stopPropagation();
@@ -392,46 +372,6 @@ export default function DevicesPage() {
             {devicesList.length} registered inclinometer hardware nodes (Click any node to open live dashboard)
           </p>
         </div>
-
-        {/* Action Buttons & Coordinate Format View Switcher */}
-        <div className="flex items-center gap-2">
-          <div className="flex items-center bg-slate-100 border border-slate-200 rounded-xl p-0.5 text-[11px] font-bold">
-            <button
-              type="button"
-              onClick={() => {
-                setCoordViewFormat('DD');
-                setStoredCoordFormat('DD');
-              }}
-              className={`px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-                coordViewFormat === 'DD' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-              title="Display Coordinates in Decimal Degrees (DD)"
-            >
-              DD
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCoordViewFormat('DMS');
-                setStoredCoordFormat('DMS');
-              }}
-              className={`px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-                coordViewFormat === 'DMS' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-              title="Display Coordinates in Degrees, Minutes, Seconds (DMS)"
-            >
-              DMS
-            </button>
-          </div>
-
-          <button
-            onClick={handleOpenAdd}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs rounded-xl shadow-xs transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Device</span>
-          </button>
-        </div>
       </div>
 
       {/* Inline Device Registration Card (Matches NexaSense Device Registration) */}
@@ -643,7 +583,7 @@ export default function DevicesPage() {
           <div className="rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-xs overflow-hidden">
             {/* Top Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
-              <h2 className="text-[15px] font-bold text-[#155b94] tracking-tight">Summary</h2>
+              <h2 className="text-[15px] font-bold text-slate-900 tracking-tight">Summary</h2>
 
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-2 text-xs text-slate-600">
@@ -654,7 +594,7 @@ export default function DevicesPage() {
                       setEntriesLimit(Number(e.target.value));
                       setCurrentPage(1);
                     }}
-                    className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 focus:outline-none focus:border-[#155b94] cursor-pointer"
+                    className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500 cursor-pointer"
                   >
                     {[10, 25, 50, 100].map((n) => (
                       <option key={n} value={n}>{n}</option>
@@ -673,7 +613,7 @@ export default function DevicesPage() {
                       setCurrentPage(1);
                     }}
                     placeholder="Search"
-                    className="rounded-full border border-slate-300 bg-white pl-8 pr-3 py-1 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-[#155b94] w-44 sm:w-52"
+                    className="rounded-full border border-slate-200 bg-white pl-8 pr-3 py-1 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 w-44 sm:w-52"
                   />
                 </div>
 
@@ -682,7 +622,7 @@ export default function DevicesPage() {
                     type="button"
                     onClick={() => navigate('/map')}
                     title="View Devices on Map"
-                    className="w-7 h-7 rounded-full bg-[#155b94] hover:bg-[#0e4470] text-white flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                    className="w-7 h-7 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-600 hover:text-blue-700 hover:border-blue-300 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
                   >
                     <Eye className="w-3.5 h-3.5" />
                   </button>
@@ -690,7 +630,7 @@ export default function DevicesPage() {
                     type="button"
                     onClick={loadData}
                     title="Refresh Device List"
-                    className="w-7 h-7 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                    className="w-7 h-7 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-600 hover:text-blue-700 hover:border-blue-300 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                   </button>
@@ -698,7 +638,7 @@ export default function DevicesPage() {
                     type="button"
                     onClick={() => setTableSearch('')}
                     title="Clear Search"
-                    className="w-7 h-7 rounded-full bg-slate-600 hover:bg-slate-700 text-white flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                    className="w-7 h-7 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 hover:text-red-700 hover:border-red-300 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -710,7 +650,7 @@ export default function DevicesPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-center text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-white text-[#155b94] font-semibold text-[12px]">
+                  <tr className="border-b border-blue-100 bg-blue-50/60 text-blue-700 font-semibold text-[12px]">
                     <th
                       onClick={() => handleSort('status')}
                       className="py-3.5 px-4 cursor-pointer select-none hover:bg-slate-50/70 transition-colors"
@@ -781,7 +721,7 @@ export default function DevicesPage() {
                     <tr>
                       <td colSpan={7} className="py-10 text-center text-slate-400 text-xs">
                         {devicesList.length === 0
-                          ? 'No devices registered yet. Click "+ Add Device" to add an inclinometer sensor node.'
+                          ? 'No devices registered yet. Use the registration form above to add an inclinometer sensor node.'
                           : 'No matching devices found.'}
                       </td>
                     </tr>
@@ -870,7 +810,7 @@ export default function DevicesPage() {
                                 type="button"
                                 onClick={(e) => handleOpenConfig(dev, e)}
                                 title="Configure Sampling & Calibration"
-                                className="w-5 h-5 rounded-full bg-[#155b94] hover:bg-[#0e4470] text-white inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                                className="w-5 h-5 rounded-md border border-blue-200 bg-blue-50 hover:bg-blue-100 hover:border-blue-300 text-blue-600 hover:text-blue-700 inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
                               >
                                 <Edit className="w-3 h-3" />
                               </button>
@@ -882,14 +822,14 @@ export default function DevicesPage() {
                             {updatedTs ? formatFullDateTime(updatedTs) : '--'}
                           </td>
 
-                          {/* Actions: 4 solid color circular icon buttons */}
+                          {/* Actions */}
                           <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
                             <div className="inline-flex items-center justify-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => navigate(`/devices/${dev.id}`)}
                                 title="View Device Details"
-                                className="w-7 h-7 rounded-full bg-[#155b94] hover:bg-[#0e4470] text-white flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                                className="w-7 h-7 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-600 hover:text-blue-700 hover:border-blue-300 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
                               >
                                 <Eye className="w-3.5 h-3.5" />
                               </button>
@@ -897,7 +837,7 @@ export default function DevicesPage() {
                                 type="button"
                                 onClick={(e) => handleOpenEdit(dev, e)}
                                 title="Edit Device Node"
-                                className="w-7 h-7 rounded-full bg-sky-600 hover:bg-sky-700 text-white flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                                className="w-7 h-7 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-600 hover:text-blue-700 hover:border-blue-300 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
                               >
                                 <Edit className="w-3.5 h-3.5" />
                               </button>
@@ -906,7 +846,7 @@ export default function DevicesPage() {
                                 onClick={(e) => handleDelete(dev.id, e)}
                                 disabled={deletingId === dev.id}
                                 title="Delete Device Node"
-                                className="w-7 h-7 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+                                className="w-7 h-7 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 hover:text-red-700 hover:border-red-300 flex items-center justify-center transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
                               >
                                 {deletingId === dev.id ? (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -918,7 +858,7 @@ export default function DevicesPage() {
                                 type="button"
                                 onClick={() => navigate('/trends')}
                                 title="View Sensor Trends"
-                                className="w-7 h-7 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                                className="w-7 h-7 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-600 hover:text-blue-700 hover:border-blue-300 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
                               >
                                 <TrendingUp className="w-3.5 h-3.5" />
                               </button>
@@ -967,7 +907,7 @@ export default function DevicesPage() {
                         onClick={() => setCurrentPage(item)}
                         className={`min-w-[28px] h-7 px-2 rounded-lg font-bold transition-colors cursor-pointer ${
                           safePage === item
-                            ? 'bg-[#155b94] text-white shadow-2xs'
+                            ? 'bg-blue-600 text-white shadow-2xs'
                             : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
                         }`}
                       >

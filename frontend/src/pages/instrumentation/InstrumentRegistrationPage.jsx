@@ -163,7 +163,7 @@ export default function InstrumentRegistrationPage() {
   const inputCls = 'w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500';
 
   return (
-    <div className="max-w-7xl mx-auto space-y-4 font-sans">
+    <div className="space-y-4 font-sans">
       <InstrumentationHeader
         breadcrumb="Instrumentation / Instrument Registration"
         title="Instrument Registration"
@@ -310,52 +310,52 @@ export default function InstrumentRegistrationPage() {
       </div>
 
       {/* Full-Width Bottom Card: Instrument Register Table */}
-      <div className={`${cardCls} space-y-3`}>
-        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-700/70">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xs overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-700/70">
           <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
             INSTRUMENT REGISTER · CURRENT SITE
           </div>
-          <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-slate-700 text-blue-700 dark:text-slate-300 border border-blue-100 dark:border-slate-600">
             {instruments.length} total
           </span>
         </div>
 
-        <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-lg">
-          <table className="w-full text-left border-collapse text-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-center border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <th className="py-2.5 px-3">INSTRUMENT</th>
-                <th className="py-2.5 px-3">TYPE</th>
-                <th className="py-2.5 px-3">DEVICE</th>
-                <th className="py-2.5 px-3">THRESHOLDS</th>
-                <th className="py-2.5 px-3 text-right">ACTION</th>
+              <tr className="border-b border-blue-100 dark:border-slate-700 bg-blue-50/60 dark:bg-slate-900/60 text-blue-700 dark:text-slate-300 font-semibold text-[12px]">
+                <th className="py-3.5 px-4">Instrument</th>
+                <th className="py-3.5 px-4">Type</th>
+                <th className="py-3.5 px-4">Device</th>
+                <th className="py-3.5 px-4">Thresholds</th>
+                <th className="py-3.5 px-4">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/70">
               {instruments.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-6 text-center text-slate-400 dark:text-slate-500">
+                  <td colSpan={5} className="py-10 text-center text-slate-400 dark:text-slate-500">
                     No instruments registered yet.
                   </td>
                 </tr>
               ) : (
                 paginatedInstruments.map(inst => (
-                <tr key={inst.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/30">
-                  <td className="py-2.5 px-3 font-semibold text-slate-800 dark:text-slate-100">
-                    <div className="flex items-center gap-2">
+                <tr key={inst.id} className="hover:bg-blue-50/40 dark:hover:bg-slate-700/30 transition-colors">
+                  <td className="py-3 px-4 font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                    <div className="inline-flex items-center justify-center gap-2">
                       <InstrumentIcon type={inst.type} size="sm" />
                       <span>{inst.id}</span>
                     </div>
                   </td>
-                  <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
-                    <div className="flex items-center gap-2">
+                  <td className="py-3 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                    <div className="inline-flex items-center justify-center gap-2">
                       <InstrumentIcon type={inst.type} size="sm" />
                       <span>{inst.type}</span>
                     </div>
                   </td>
-                  <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
+                  <td className="py-3 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                     {inst.associatedDevice && inst.associatedDevice !== 'Not assigned' && inst.associatedDevice !== 'Unassigned' ? (
-                      <div className="flex items-center gap-2">
+                      <div className="inline-flex items-center justify-center gap-2">
                         <InstrumentIcon type={inst.associatedDevice === inst.id ? inst.type : 'device'} size="sm" />
                         <span>{inst.associatedDevice}</span>
                       </div>
@@ -363,22 +363,22 @@ export default function InstrumentRegistrationPage() {
                       <span className="text-slate-400 dark:text-slate-500">Unassigned</span>
                     )}
                   </td>
-                  <td className="py-2.5 px-3">
+                  <td className="py-3 px-4 whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => openThresholdModal(inst)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-lg border border-blue-200 dark:border-slate-700 bg-blue-50/70 dark:bg-slate-800 hover:bg-blue-100 hover:border-blue-300 text-blue-700 dark:text-slate-200 text-[11px] font-semibold transition-colors cursor-pointer"
                     >
-                      <Sliders className="w-3 h-3 text-slate-500 dark:text-slate-400" />
+                      <Sliders className="w-3 h-3" />
                       <span>Configure</span>
                     </button>
                   </td>
-                  <td className="py-2.5 px-3 text-right">
-                    <div className="inline-flex items-center gap-1.5">
+                  <td className="py-3 px-4 whitespace-nowrap">
+                    <div className="inline-flex items-center justify-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => openEditModal(inst)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 hover:border-blue-300 text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-300 text-[11px] font-semibold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-blue-200 dark:border-slate-700 bg-blue-50 dark:bg-slate-800 hover:bg-blue-100 hover:border-blue-300 text-blue-700 dark:text-slate-200 text-[11px] font-semibold transition-colors cursor-pointer"
                         title="Edit instrument"
                       >
                         <Pencil className="w-3 h-3" />
@@ -393,7 +393,7 @@ export default function InstrumentRegistrationPage() {
                           }
                           navigate('/instrumentation/channel-mapping');
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 text-[11px] font-semibold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 hover:border-blue-300 text-blue-700 dark:text-blue-300 text-[11px] font-semibold transition-colors cursor-pointer"
                         title={
                           inst.associatedDevice && inst.associatedDevice !== 'Unassigned'
                             ? `Open Channel Mapping for ${inst.associatedDevice}`
@@ -406,7 +406,7 @@ export default function InstrumentRegistrationPage() {
                       <button
                         type="button"
                         onClick={() => handleDeleteInstrument(inst)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-700 dark:text-red-300 text-[11px] font-semibold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 hover:border-red-300 text-red-700 dark:text-red-300 text-[11px] font-semibold transition-colors cursor-pointer"
                         title="Delete instrument"
                       >
                         <Trash2 className="w-3 h-3" />
@@ -422,28 +422,30 @@ export default function InstrumentRegistrationPage() {
         </div>
 
         {instruments.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-slate-100 dark:border-slate-700/70 bg-slate-50/50 dark:bg-slate-900/30 text-xs text-slate-600 dark:text-slate-400">
             <span>
-              Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, instruments.length)} of {instruments.length}
+              Showing <span className="font-semibold text-slate-800 dark:text-slate-200">{(safePage - 1) * PAGE_SIZE + 1}</span> to{' '}
+              <span className="font-semibold text-slate-800 dark:text-slate-200">{Math.min(safePage * PAGE_SIZE, instruments.length)}</span> of{' '}
+              <span className="font-semibold text-slate-800 dark:text-slate-200">{instruments.length}</span> entries
             </span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 disabled={safePage <= 1}
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-medium disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
-                Prev
+                Previous
               </button>
               {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(pageNum => (
                 <button
                   key={pageNum}
                   type="button"
                   onClick={() => setCurrentPage(pageNum)}
-                  className={`min-w-7 h-7 px-2 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
+                  className={`min-w-7 h-7 px-2 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
                     pageNum === safePage
                       ? 'bg-blue-600 text-white shadow-2xs'
-                      : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                      : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   {pageNum}
@@ -453,7 +455,7 @@ export default function InstrumentRegistrationPage() {
                 type="button"
                 disabled={safePage >= totalPages}
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-medium disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 Next
               </button>

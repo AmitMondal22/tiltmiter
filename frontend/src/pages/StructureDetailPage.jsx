@@ -175,9 +175,9 @@ export default function StructureDetailPage() {
 
   const stabilityStatus = 'STABLE';
   const stabilityBadge = {
-    STABLE: 'bg-emerald-100 text-emerald-950 border-emerald-300',
-    WARNING: 'bg-amber-100 text-amber-950 border-amber-300',
-    CRITICAL: 'bg-red-100 text-red-950 border-red-300'
+    STABLE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    WARNING: 'bg-amber-50 text-amber-700 border-amber-200',
+    CRITICAL: 'bg-red-50 text-red-700 border-red-200'
   }[stabilityStatus];
 
   // Device search filtering
@@ -311,12 +311,12 @@ export default function StructureDetailPage() {
   };
 
   return (
-    <div className="space-y-4 font-sans text-black animate-fadeIn">
+    <div className="space-y-4 font-sans text-slate-900 animate-fadeIn">
       {toastMsg.text && (
-        <div className={`p-3 rounded-xl border flex items-center justify-between text-xs font-bold shadow-sm ${
+        <div className={`p-3 rounded-xl border flex items-center justify-between text-xs font-semibold shadow-xs ${
           toastMsg.type === 'error'
             ? 'bg-rose-50 border-rose-200 text-rose-800'
-            : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+            : 'bg-emerald-50 border-emerald-200 text-emerald-800'
         }`}>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -332,7 +332,7 @@ export default function StructureDetailPage() {
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigate('/structures')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-100 font-bold text-xs text-black shadow-2xs transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-200 font-semibold text-xs text-slate-700 hover:text-blue-700 shadow-2xs transition-all cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back to All Assets</span>
@@ -355,19 +355,19 @@ export default function StructureDetailPage() {
               <>
                 <Link
                   to={`/sites/${site.id || site.siteId}`}
-                  className="text-blue-600 hover:underline font-bold"
+                  className="text-blue-600 hover:underline font-semibold"
                 >
                   {site.name}
                 </Link>
                 <span>/</span>
               </>
             )}
-            <span className="text-black font-bold">{structure?.name}</span>
+            <span className="text-slate-900 font-semibold">{structure?.name}</span>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold text-xs shadow-2xs">
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 text-white font-semibold text-xs shadow-2xs">
             <Globe className="w-3.5 h-3.5" />
             <span>Satellite Map</span>
           </div>
@@ -381,10 +381,10 @@ export default function StructureDetailPage() {
               if (!next) setEditingMapDevice(null);
               if (next) setPolygonDrawEnabled(false);
             }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-2xs cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all shadow-2xs cursor-pointer ${
               dragLocationEnabled
                 ? 'bg-emerald-600 border-emerald-600 text-white ring-2 ring-emerald-200'
-                : 'border-slate-300 bg-white hover:bg-slate-50 text-black'
+                : 'border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-200 text-slate-700 hover:text-blue-700'
             }`}
             title="Enable or disable dragging device locations on the map"
           >
@@ -403,14 +403,14 @@ export default function StructureDetailPage() {
                 setEditingMapDevice(null);
               }
             }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-2xs cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all shadow-2xs cursor-pointer ${
               polygonDrawEnabled
-                ? 'bg-purple-600 border-purple-600 text-white ring-2 ring-purple-200'
-                : 'border-slate-300 bg-white hover:bg-slate-50 text-black'
+                ? 'bg-blue-700 border-blue-700 text-white ring-2 ring-blue-200'
+                : 'border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-200 text-slate-700 hover:text-blue-700'
             }`}
             title="Draw or edit boundary polygon for this Structural Asset"
           >
-            <PenTool className={`w-3.5 h-3.5 ${polygonDrawEnabled ? 'text-white' : 'text-purple-600'}`} />
+            <PenTool className={`w-3.5 h-3.5 ${polygonDrawEnabled ? 'text-white' : 'text-blue-600'}`} />
             <span>{polygonDrawEnabled ? 'Exit Draw Polygon' : 'Draw Polygon'}</span>
           </button>
 
@@ -418,16 +418,16 @@ export default function StructureDetailPage() {
             type="button"
             onClick={() => setShowSidebar(prev => !prev)}
             title={showSidebar ? 'Hide Devices & Site Structures' : 'Show Devices & Site Structures'}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-2xs cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all shadow-2xs cursor-pointer ${
               showSidebar
                 ? 'bg-blue-600 border-blue-600 text-white hover:bg-blue-700'
-                : 'border-slate-300 bg-white hover:bg-slate-50 text-black'
+                : 'border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-200 text-slate-700 hover:text-blue-700'
             }`}
           >
             <PanelRight className={`w-3.5 h-3.5 ${showSidebar ? 'text-white' : 'text-blue-600'}`} />
             <span className="hidden sm:inline">Devices & Structures</span>
             <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
-              showSidebar ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
+              showSidebar ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700'
             }`}>
               {attachedDevices.length + siteStructures.length}
             </span>
@@ -435,7 +435,7 @@ export default function StructureDetailPage() {
 
           <button
             onClick={loadData}
-            className="p-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-black transition-colors cursor-pointer"
+            className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-200 text-slate-700 hover:text-blue-700 transition-colors cursor-pointer"
             title="Refresh Data"
           >
             <RefreshCw className="w-4 h-4" />
@@ -448,7 +448,7 @@ export default function StructureDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl font-black text-black tracking-tight">
+              <h1 className="text-xl font-bold text-slate-900 tracking-tight">
                 {structure?.name || `Asset ${structure?.id}`}
               </h1>
 
@@ -597,8 +597,8 @@ export default function StructureDetailPage() {
                 onClick={() => setSidebarTab('devices')}
                 className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   sidebarTab === 'devices'
-                    ? 'bg-white text-blue-900 shadow-xs border border-blue-200'
-                    : 'text-slate-600 hover:text-black hover:bg-slate-200/60'
+                    ? 'bg-white text-blue-700 shadow-xs border border-blue-200'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
                 }`}
               >
                 <Cpu className="w-3.5 h-3.5 text-blue-600" />
@@ -610,8 +610,8 @@ export default function StructureDetailPage() {
                 onClick={() => setSidebarTab('structures')}
                 className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   sidebarTab === 'structures'
-                    ? 'bg-white text-blue-900 shadow-xs border border-blue-200'
-                    : 'text-slate-600 hover:text-black hover:bg-slate-200/60'
+                    ? 'bg-white text-blue-700 shadow-xs border border-blue-200'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
                 }`}
               >
                 <Mountain className="w-3.5 h-3.5 text-blue-600" />
@@ -646,7 +646,7 @@ export default function StructureDetailPage() {
                   <button
                     type="button"
                     onClick={handleOpenAddDevice}
-                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-black hover:bg-neutral-800 text-white font-bold text-[11px] shadow-2xs transition-colors cursor-pointer shrink-0"
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] shadow-2xs transition-colors cursor-pointer shrink-0"
                     title="Add new device to this Structural Asset"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -689,17 +689,17 @@ export default function StructureDetailPage() {
                           }`}
                         >
                           <div className="flex items-center justify-between">
-                            <div className="font-bold text-black text-xs truncate max-w-[170px]" title={d.name || d.id}>
+                            <div className="font-bold text-slate-900 text-xs truncate max-w-[170px]" title={d.name || d.id}>
                               {d.name || d.id}
                             </div>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-950 border border-emerald-300">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                               NORMAL
                             </span>
                           </div>
 
-                          <div className="font-mono text-[11px] text-slate-700 flex justify-between">
+                          <div className="font-mono text-[11px] text-slate-600 flex justify-between">
                             <span>Node: {d.id}</span>
-                            <span className="font-bold text-black">Δ {disp.toFixed(1)}mm</span>
+                            <span className="font-bold text-slate-900">Δ {disp.toFixed(1)}mm</span>
                           </div>
 
                           {/* GPS Location Badge */}
@@ -726,7 +726,7 @@ export default function StructureDetailPage() {
                           </div>
 
                           <div className="flex items-center justify-between text-[11px] font-mono text-slate-700 pt-1 border-t border-slate-100">
-                            <span className="text-purple-700 font-bold">θ {tiltVal.toFixed(1)}°</span>
+                            <span className="text-blue-600 font-bold">θ {tiltVal.toFixed(1)}°</span>
                             <div className="flex items-center gap-2">
                               <span className="flex items-center gap-0.5 text-emerald-700 font-bold">
                                 <Zap className="w-3 h-3" /> {formatBatteryPercentage(d.battery ?? d.batteryVoltage)}
@@ -745,7 +745,7 @@ export default function StructureDetailPage() {
                                 setSelectedDevice(d);
                                 setEditingMapDevice(d);
                               }}
-                              className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-[10px] transition-colors cursor-pointer"
+                              className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-semibold text-[10px] transition-colors cursor-pointer"
                             >
                               <MapPin className="w-3 h-3" />
                               <span>Edit Location</span>
@@ -756,7 +756,7 @@ export default function StructureDetailPage() {
                                 e.stopPropagation();
                                 navigate(`/devices/${d.id}`);
                               }}
-                              className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-black hover:bg-neutral-800 text-white font-bold text-[10px] shadow-2xs transition-colors cursor-pointer"
+                              className="flex items-center justify-center gap-1 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[10px] shadow-2xs transition-colors cursor-pointer"
                             >
                               <span>Console</span>
                               <ExternalLink className="w-3 h-3" />
@@ -814,7 +814,7 @@ export default function StructureDetailPage() {
                           }`}
                         >
                           <div className="flex items-center justify-between gap-1">
-                            <div className="font-bold text-black text-xs truncate max-w-[160px]" title={st.name}>
+                            <div className="font-bold text-slate-900 text-xs truncate max-w-[160px]" title={st.name}>
                               {st.name || st.structureId || st.id}
                             </div>
                             {isCurrent ? (
@@ -864,40 +864,40 @@ export default function StructureDetailPage() {
 
           {/* Asset Metadata & Geotechnical Specs Card */}
           <div className={cardCls}>
-            <div className="flex items-center gap-1.5 pb-2.5 border-b border-slate-200 mb-3">
+            <div className="flex items-center gap-1.5 pb-2.5 border-b border-slate-100 mb-3">
               <Info className="w-4 h-4 text-blue-600" />
-              <h3 className="text-xs font-black text-black uppercase tracking-wider">Asset Specifications</h3>
+              <h3 className="text-xs font-bold text-blue-600 uppercase tracking-wider">Asset Specifications</h3>
             </div>
 
             <div className="space-y-2 text-xs font-medium">
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">Asset Name:</span>
-                <span className="font-bold text-black">{structure?.name}</span>
+                <span className="font-semibold text-slate-900">{structure?.name}</span>
               </div>
 
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">Asset ID:</span>
-                <span className="font-mono font-bold text-black">{structure?.structureId || structure?.id}</span>
+                <span className="font-mono font-semibold text-slate-900">{structure?.structureId || structure?.id}</span>
               </div>
 
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">Slope Asset Type:</span>
-                <span className="font-bold text-black">{structure?.type || 'Mountain Slope'}</span>
+                <span className="font-semibold text-slate-900">{structure?.type || 'Mountain Slope'}</span>
               </div>
 
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">Elevation:</span>
-                <span className="font-mono font-bold text-black">{structure?.heightElevation || 0} m</span>
+                <span className="font-mono font-semibold text-slate-900">{structure?.heightElevation || 0} m</span>
               </div>
 
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">Coverage Aria / Radius:</span>
-                <span className="font-mono font-bold text-black">{structure?.ariaRadius || 60} m</span>
+                <span className="font-mono font-semibold text-slate-900">{structure?.ariaRadius || 60} m</span>
               </div>
 
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">Coordinates:</span>
-                <span className="font-mono font-bold text-black">
+                <span className="font-mono font-semibold text-slate-900">
                   {structure?.latitude && structure?.longitude
                     ? `${Number(structure.latitude).toFixed(4)}°, ${Number(structure.longitude).toFixed(4)}°`
                     : 'N/A'}
@@ -925,20 +925,20 @@ export default function StructureDetailPage() {
 
       {/* Add Device Modal with Map Picker */}
       {addDeviceModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
-          <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white text-black shadow-2xl overflow-hidden animate-fadeIn">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4">
+          <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl overflow-hidden animate-fadeIn">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-blue-50/40">
               <div>
-                <h3 className="text-sm font-black text-black flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <Plus className="w-4 h-4 text-blue-600" />
                   <span>Add Device to {structure?.name}</span>
                 </h3>
-                <p className="text-[11px] text-slate-600">Pick exact device GPS location on the map below</p>
+                <p className="text-[11px] text-slate-500">Pick exact device GPS location on the map below</p>
               </div>
               <button
                 type="button"
                 onClick={() => setAddDeviceModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-black hover:bg-slate-200/70 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -947,25 +947,25 @@ export default function StructureDetailPage() {
             <form onSubmit={handleSaveNewDevice} className="p-5 space-y-3 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-extrabold text-slate-800 mb-1">Device ID *</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Device ID *</label>
                   <input
                     type="text"
                     required
                     value={newDeviceForm.id}
                     onChange={(e) => setNewDeviceForm({ ...newDeviceForm, id: e.target.value })}
                     placeholder="e.g. TECHA12346"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none font-mono font-bold"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500 outline-none font-mono font-medium text-slate-900 transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block font-extrabold text-slate-800 mb-1">Device Name *</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Device Name *</label>
                   <input
                     type="text"
                     required
                     value={newDeviceForm.name}
                     onChange={(e) => setNewDeviceForm({ ...newDeviceForm, name: e.target.value })}
                     placeholder="e.g. Slope Node A"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none font-bold"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500 outline-none font-medium text-slate-900 transition-colors"
                   />
                 </div>
               </div>
@@ -982,39 +982,39 @@ export default function StructureDetailPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-extrabold text-slate-800 mb-1">Latitude</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Latitude</label>
                   <input
                     type="number"
                     step="any"
                     value={newDeviceForm.latitude}
                     onChange={(e) => setNewDeviceForm({ ...newDeviceForm, latitude: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white font-mono font-bold"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500 outline-none font-mono font-medium text-slate-900 transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block font-extrabold text-slate-800 mb-1">Longitude</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Longitude</label>
                   <input
                     type="number"
                     step="any"
                     value={newDeviceForm.longitude}
                     onChange={(e) => setNewDeviceForm({ ...newDeviceForm, longitude: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white font-mono font-bold"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500 outline-none font-mono font-medium text-slate-900 transition-colors"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
+              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setAddDeviceModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingDevice}
-                  className="px-5 py-2 rounded-xl bg-black hover:bg-neutral-800 text-white font-bold shadow-xs cursor-pointer disabled:opacity-60"
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {savingDevice ? 'Attaching...' : 'Attach Device'}
                 </button>

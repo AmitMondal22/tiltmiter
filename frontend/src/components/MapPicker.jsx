@@ -284,7 +284,7 @@ export default function MapPicker({
 
         {/* Satellite Badge + Zoom In / Out Controls */}
         <div className="flex items-center gap-1.5 ml-auto">
-          <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold tracking-wide">
+          <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold tracking-wide">
             Satellite
           </span>
           <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-mono text-[10px] font-bold">

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Edit, Trash2, X, CheckCircle2, MapPin, Cpu, ExternalLink, ChevronRight, Layers, ShieldCheck } from 'lucide-react';
+import { Plus, Edit, Trash2, X, CheckCircle2, MapPin, Cpu, ExternalLink, ChevronRight, Layers, ShieldCheck, Search } from 'lucide-react';
 import { getSites, getProjects, getOrganizations, getDevices, getStructures, createSite, updateSite, deleteSite } from '../api/apiClient';
 import { getSiteStructures, getSiteDevices, isDeviceInSite } from '../utils/siteHelper';
 
@@ -155,36 +155,47 @@ export default function SitesPage() {
       </div>
 
       {/* Main Content Area: Table View */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xs space-y-3">
-          {/* Top-Right Search Input */}
-          <div className="flex justify-end">
-            <input
-              type="text"
-              value={siteSearch}
-              onChange={(e) => setSiteSearch(e.target.value)}
-              placeholder="Search by site name, project or coordinates..."
-              className="w-full sm:w-80 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
+      <div className="rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-xs overflow-hidden">
+          {/* Top Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+                Locations Directory
+              </span>
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
+                {sitesList.length} total
+              </span>
+            </div>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={siteSearch}
+                onChange={(e) => setSiteSearch(e.target.value)}
+                placeholder="Search by site name, project or coordinates..."
+                className="w-full sm:w-72 rounded-full border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500"
+              />
+            </div>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-            <table className="w-full text-left text-xs border-collapse">
+          <div className="overflow-x-auto">
+            <table className="w-full text-center text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-700 text-[11px]">
-                  <th className="py-3 px-3.5 w-10">#</th>
-                  <th className="py-3 px-3.5">Site Name</th>
-                  <th className="py-3 px-3.5">Project / Organization</th>
-                  <th className="py-3 px-3.5">GPS Coordinates</th>
-                  <th className="py-3 px-3.5 text-center">Assets</th>
-                  <th className="py-3 px-3.5 text-center">Devices</th>
-                  <th className="py-3 px-3.5 text-left pl-6">Actions</th>
+                <tr className="bg-blue-50/60 border-b border-blue-100 text-blue-700 font-semibold text-[12px]">
+                  <th className="py-3.5 px-4 w-14">#</th>
+                  <th className="py-3.5 px-4">Site Name</th>
+                  <th className="py-3.5 px-4">Project / Organization</th>
+                  <th className="py-3.5 px-4">GPS Coordinates</th>
+                  <th className="py-3.5 px-4">Assets</th>
+                  <th className="py-3.5 px-4">Devices</th>
+                  <th className="py-3.5 px-4">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-800">
                 {loading && sitesList.length === 0 ? (
                   Array.from({ length: 5 }).map((_, idx) => (
                     <tr key={`skel-${idx}`}>
-                      <td colSpan={7} className="py-3 px-3.5">
+                      <td colSpan={7} className="py-3 px-4">
                         <div className="h-9 rounded-xl bg-slate-100 animate-pulse" />
                       </td>
                     </tr>
@@ -207,7 +218,7 @@ export default function SitesPage() {
                   if (filtered.length === 0) {
                     return (
                       <tr>
-                        <td colSpan={7} className="py-8 text-center text-slate-500 text-xs">
+                        <td colSpan={7} className="py-10 text-center text-slate-400 text-xs">
                           No site locations found.
                         </td>
                       </tr>
@@ -234,43 +245,43 @@ export default function SitesPage() {
                       <tr
                         key={sId}
                         onClick={() => navigate(`/sites/${sId}`)}
-                        className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                        className="hover:bg-blue-50/40 transition-colors cursor-pointer"
                       >
-                        <td className="py-3 px-3.5 text-slate-500">{idx + 1}</td>
-                        <td className="py-3 px-3.5 text-slate-900 whitespace-nowrap">
+                        <td className="py-3 px-4 text-slate-500">{idx + 1}</td>
+                        <td className="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">
                           {site.name}
                         </td>
-                        <td className="py-3 px-3.5 text-slate-700">
+                        <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
                           {proj?.name || site.Project?.name || org?.name || '--'}
                         </td>
-                        <td className="py-3 px-3.5 text-slate-800 whitespace-nowrap">
+                        <td className="py-3 px-4 text-slate-800 whitespace-nowrap">
                           {displayLat !== null && displayLng !== null
                             ? `${displayLat.toFixed(4)}° N, ${displayLng.toFixed(4)}° E`
                             : '--'}
                         </td>
-                        <td className="py-3 px-3.5 text-center text-slate-900">
+                        <td className="py-3 px-4 text-slate-900">
                           {structCount}
                         </td>
-                        <td className="py-3 px-3.5 text-center text-slate-900">
+                        <td className="py-3 px-4 text-slate-900">
                           {siteDevCount}
                         </td>
-                        <td className="py-3 px-3.5 pl-6 whitespace-nowrap" onClick={e => e.stopPropagation()}>
-                          <div className="flex items-center gap-2">
+                        <td className="py-3 px-4 whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                          <div className="inline-flex items-center justify-center gap-1.5">
                             <button
                               onClick={() => navigate(`/sites/${sId}`)}
-                              className="px-3 py-1.5 rounded-lg border border-blue-300 bg-blue-50/70 hover:bg-blue-100 text-blue-600 text-[11px] transition-colors cursor-pointer"
+                              className="px-3 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 hover:border-blue-300 text-blue-700 font-semibold text-[11px] transition-colors cursor-pointer"
                             >
                               Open Location
                             </button>
                             <button
                               onClick={(e) => handleOpenEdit(e, site)}
-                              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] transition-colors cursor-pointer"
+                              className="px-3 py-1 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 hover:border-blue-300 text-blue-700 font-semibold text-[11px] transition-colors cursor-pointer"
                             >
                               Edit
                             </button>
                             <button
                               onClick={(e) => handleDelete(e, sId)}
-                              className="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50/40 hover:bg-red-100 text-red-600 text-[11px] transition-colors cursor-pointer"
+                              className="px-3 py-1 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 hover:border-red-300 text-red-700 font-semibold text-[11px] transition-colors cursor-pointer"
                             >
                               Delete
                             </button>
@@ -287,24 +298,25 @@ export default function SitesPage() {
 
       {/* Modal: Create / Edit Site Location */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white text-black shadow-2xl p-6">
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-200 mb-4">
-              <h3 className="text-base font-black text-black">
-                {editingSite ? 'Edit Site Location' : 'Create Site Location'}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl p-6">
+            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-blue-600" />
+                <span>{editingSite ? 'Edit Site Location' : 'Create Site Location'}</span>
               </h3>
-              <button onClick={() => setModalOpen(false)} className="text-black hover:bg-slate-100 p-1 rounded-lg cursor-pointer">
+              <button onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1 rounded-lg transition-colors cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="space-y-3 text-xs text-black">
+            <form onSubmit={handleSave} className="space-y-3 text-xs text-slate-700">
               <div>
-                <label className="block text-black font-extrabold mb-1">Organization *</label>
+                <label className="block text-slate-700 font-semibold mb-1">Organization *</label>
                 <select
                   value={formData.organizationId}
                   onChange={e => setFormData({ ...formData, organizationId: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border-2 border-slate-300 bg-white text-black font-bold"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500 transition-colors"
                 >
                   <option value="">Select Organization</option>
                   {orgsList.map(o => (
@@ -314,12 +326,12 @@ export default function SitesPage() {
               </div>
 
               <div>
-                <label className="block text-black font-extrabold mb-1">Parent Project *</label>
+                <label className="block text-slate-700 font-semibold mb-1">Parent Project *</label>
                 <select
                   required
                   value={formData.projectId}
                   onChange={e => setFormData({ ...formData, projectId: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border-2 border-slate-300 bg-white text-black font-bold"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500 transition-colors"
                 >
                   <option value="">Select Project</option>
                   {projectsList.map(p => (
@@ -329,62 +341,62 @@ export default function SitesPage() {
               </div>
 
               <div>
-                <label className="block text-black font-extrabold mb-1">Site Location Name *</label>
+                <label className="block text-slate-700 font-semibold mb-1">Site Location Name *</label>
                 <input
                   type="text"
                   required
                   value={formData.name}
                   onChange={e => setFormData({ ...formData, name: e.target.value })}
                   placeholder="e.g. Hill Slope Sector B"
-                  className="w-full px-3 py-2 rounded-xl border-2 border-slate-300 bg-white text-black font-bold"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500 transition-colors"
                 />
               </div>
 
               <div>
-                <label className="block text-black font-extrabold mb-1">Location / Area Name</label>
+                <label className="block text-slate-700 font-semibold mb-1">Location / Area Name</label>
                 <input
                   type="text"
                   value={formData.location}
                   onChange={e => setFormData({ ...formData, location: e.target.value })}
                   placeholder="e.g. North Ridge Section, Mile 44"
-                  className="w-full px-3 py-2 rounded-xl border-2 border-slate-300 bg-white text-black font-bold"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500 transition-colors"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-black font-extrabold mb-1">Latitude</label>
+                  <label className="block text-slate-700 font-semibold mb-1">Latitude</label>
                   <input
                     type="number"
                     step="any"
                     value={formData.latitude}
                     onChange={e => setFormData({ ...formData, latitude: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border-2 border-slate-300 bg-white text-black font-mono font-bold"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-mono font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500 transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block text-black font-extrabold mb-1">Longitude</label>
+                  <label className="block text-slate-700 font-semibold mb-1">Longitude</label>
                   <input
                     type="number"
                     step="any"
                     value={formData.longitude}
                     onChange={e => setFormData({ ...formData, longitude: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border-2 border-slate-300 bg-white text-black font-mono font-bold"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-mono font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500 transition-colors"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 flex justify-end gap-2 border-t border-slate-200">
+              <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border-2 border-slate-300 text-black font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-black text-white font-bold hover:bg-neutral-800 shadow-xs cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition-colors cursor-pointer"
                 >
                   Save Location
                 </button>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Save, Search } from 'lucide-react';
 import { useInstrumentation } from '../../context/InstrumentationContext';
 import {
   InstrumentIcon,
@@ -23,6 +24,7 @@ export default function CalibrationUnitsPage() {
   const {
     projectContext,
     instruments,
+    dataloggers,
     calibrations,
     selectedInstrument: selectedId,
     setSelectedInstrument: setSelectedId,
@@ -43,6 +45,10 @@ export default function CalibrationUnitsPage() {
     calibrationDate: '2026-11-28',
   });
   const [savedMsg, setSavedMsg] = useState('');
+  const [loggerFilter, setLoggerFilter] = useState('ALL');
+  const [tableSearch, setTableSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 5;
 
   useEffect(() => {
     const existing = calibrations[selectedId];
@@ -60,6 +66,46 @@ export default function CalibrationUnitsPage() {
   }, [selectedId, calibrations]);
 
   const activeInst = instruments.find(i => i.id === selectedId) || instruments[0];
+
+  const dataloggerOptions = (() => {
+    const byId = new Map();
+    (dataloggers || []).forEach((d) => {
+      if (d?.id) byId.set(String(d.id).toUpperCase(), { id: d.id, label: `${d.id}${d.deviceModel ? ` (${d.deviceModel})` : ''}` });
+    });
+    instruments.forEach((inst) => {
+      const devId = String(inst.associatedDevice || '').trim();
+      if (devId && devId !== 'Unassigned' && !byId.has(devId.toUpperCase())) {
+        byId.set(devId.toUpperCase(), { id: devId, label: devId });
+      }
+    });
+    return Array.from(byId.values());
+  })();
+
+  const loggerFilteredInstruments = loggerFilter === 'ALL'
+    ? instruments
+    : instruments.filter(
+        inst => String(inst.associatedDevice || '').toUpperCase() === loggerFilter.toUpperCase()
+      );
+
+  const filteredInstruments = loggerFilteredInstruments.filter((inst) => {
+    if (!tableSearch.trim()) return true;
+    const q = tableSearch.toLowerCase();
+    const cal = calibrations?.[inst.id] || {};
+    return (
+      String(inst.id || '').toLowerCase().includes(q) ||
+      String(inst.type || '').toLowerCase().includes(q) ||
+      String(inst.associatedDevice || '').toLowerCase().includes(q) ||
+      String(cal.method || '').toLowerCase().includes(q) ||
+      String(cal.engineeringUnit || '').toLowerCase().includes(q)
+    );
+  });
+  const totalPages = Math.max(1, Math.ceil(filteredInstruments.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedInstruments = filteredInstruments.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
 
   const handleSavePreview = async () => {
     if (!selectedId) return;
@@ -204,6 +250,26 @@ export default function CalibrationUnitsPage() {
                 </div>
               </div>
             </div>
+
+            {/* Save Calibration Action Row (Before Table) */}
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-700/70 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                {savedMsg && (
+                  <span className="inline-flex items-center px-3 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                    {savedMsg}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={handleSavePreview}
+                disabled={!selectedId}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer shadow-xs disabled:opacity-50 transition-colors"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Save Calibration</span>
+              </button>
+            </div>
           </div>
 
           {/* Right Pane: Clickable Instrument List + Active Profile Summary */}
@@ -214,17 +280,17 @@ export default function CalibrationUnitsPage() {
                   SELECT INSTRUMENT
                 </span>
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
-                  {instruments.length}
+                  {loggerFilteredInstruments.length}
                 </span>
               </div>
 
-              {instruments.length === 0 ? (
+              {loggerFilteredInstruments.length === 0 ? (
                 <div className="py-8 text-center text-xs text-slate-400 dark:text-slate-500">
-                  No instruments registered yet.
+                  {instruments.length === 0 ? 'No instruments registered yet.' : 'No instruments mapped to this datalogger.'}
                 </div>
               ) : (
                 <div className="space-y-2 max-h-[240px] overflow-y-auto pr-0.5">
-                  {instruments.map(inst => {
+                  {loggerFilteredInstruments.map(inst => {
                     const isSelected = inst.id === (activeInst?.id || selectedId);
                     const cal = calibrations?.[inst.id];
                     const rawU = isSelected ? form.rawUnit : (cal?.rawUnit || 'Hz');
@@ -298,81 +364,173 @@ export default function CalibrationUnitsPage() {
       {/* All Instruments Calibration Overview */}
       {instruments.length > 0 && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xs overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-700/70">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-              CALIBRATION PROFILES · ALL INSTRUMENTS
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-100 dark:border-slate-700/70">
+            <div className="flex items-center gap-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                CALIBRATION PROFILES · ALL INSTRUMENTS
+              </div>
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-medium">
+                {filteredInstruments.length} total
+              </span>
             </div>
-            <span className="text-[11px] text-slate-400 dark:text-slate-500">
-              Click a row to edit
-            </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-1.5">
+                <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Datalogger:</label>
+                <select
+                  value={loggerFilter}
+                  onChange={e => {
+                    const nextLogger = e.target.value;
+                    setLoggerFilter(nextLogger);
+                    setCurrentPage(1);
+                    if (nextLogger !== 'ALL') {
+                      const matching = instruments.filter(
+                        i => String(i.associatedDevice || '').toUpperCase() === nextLogger.toUpperCase()
+                      );
+                      if (matching.length > 0 && !matching.some(i => i.id === selectedId)) {
+                        setSelectedId(matching[0].id);
+                      }
+                    }
+                  }}
+                  className="h-7.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                >
+                  <option value="ALL">All Dataloggers</option>
+                  {dataloggerOptions.map(dl => (
+                    <option key={dl.id} value={dl.id}>{dl.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                <input
+                  type="text"
+                  placeholder="Filter instruments..."
+                  value={tableSearch}
+                  onChange={e => {
+                    setTableSearch(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="h-7.5 pl-8 pr-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-500 w-44 sm:w-52"
+                />
+              </div>
+              <span className="hidden sm:inline text-[11px] text-slate-400 dark:text-slate-500">
+                Click a row to edit
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-center border-collapse text-xs">
               <thead>
                 <tr className="border-b border-blue-100 dark:border-slate-700 bg-blue-50/60 dark:bg-slate-900/60 text-blue-700 dark:text-slate-300 font-semibold text-[12px]">
-                  <th className="py-3.5 px-4">Instrument</th>
-                  <th className="py-3.5 px-4">Conversion</th>
-                  <th className="py-3.5 px-4">Method</th>
-                  <th className="py-3.5 px-4">Zero Reading</th>
-                  <th className="py-3.5 px-4">Coefficients</th>
-                  <th className="py-3.5 px-4">Calibrated On</th>
+                  <th className="py-3 px-4">Instrument</th>
+                  <th className="py-3 px-4">Conversion</th>
+                  <th className="py-3 px-4">Method</th>
+                  <th className="py-3 px-4">Zero Reading</th>
+                  <th className="py-3 px-4">Coefficients</th>
+                  <th className="py-3 px-4">Calibrated On</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-700/70">
-                {instruments.map(inst => {
-                  const isSelected = inst.id === (activeInst?.id || selectedId);
-                  const cal = calibrations?.[inst.id] || {};
-                  const rawU = isSelected ? form.rawUnit : (cal.rawUnit || 'Hz');
-                  const engU = isSelected ? form.engineeringUnit : (cal.engineeringUnit || 'kPa');
-                  const method = isSelected ? form.method : (cal.method || 'Manufacturer formula');
-                  const zero = isSelected ? form.zeroReading : (cal.zeroReading ?? '0.0');
-                  const coeff = isSelected ? form.coefficients : (cal.coefficients || '--');
-                  const calDate = isSelected ? form.calibrationDate : (cal.calibrationDate || '--');
+                {paginatedInstruments.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-6 text-center text-slate-400">
+                      No matching calibration profiles found.
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedInstruments.map(inst => {
+                    const isSelected = inst.id === (activeInst?.id || selectedId);
+                    const cal = calibrations?.[inst.id] || {};
+                    const rawU = isSelected ? form.rawUnit : (cal.rawUnit || 'Hz');
+                    const engU = isSelected ? form.engineeringUnit : (cal.engineeringUnit || 'kPa');
+                    const method = isSelected ? form.method : (cal.method || 'Manufacturer formula');
+                    const zero = isSelected ? form.zeroReading : (cal.zeroReading ?? '0.0');
+                    const coeff = isSelected ? form.coefficients : (cal.coefficients || '--');
+                    const calDate = isSelected ? form.calibrationDate : (cal.calibrationDate || '--');
 
-                  return (
-                    <tr
-                      key={inst.id}
-                      onClick={() => setSelectedId(inst.id)}
-                      className={`cursor-pointer transition-colors ${
-                        isSelected
-                          ? 'bg-blue-50/70 dark:bg-blue-950/30'
-                          : 'hover:bg-blue-50/40 dark:hover:bg-slate-700/30'
-                      }`}
-                    >
-                      <td className="py-3 px-4 font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                        <div className="inline-flex items-center justify-center gap-2">
-                          <InstrumentIcon type={inst.type} size="sm" />
-                          <span>{inst.id}</span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-blue-700 dark:text-blue-300 whitespace-nowrap">
-                        {rawU} → {engU}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">{method}</td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                        {zero} {rawU}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                        {coeff || '--'}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                        {calDate || '--'}
-                      </td>
-                    </tr>
-                  );
-                })}
+                    return (
+                      <tr
+                        key={inst.id}
+                        onClick={() => setSelectedId(inst.id)}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-blue-50/70 dark:bg-blue-950/30'
+                            : 'hover:bg-blue-50/40 dark:hover:bg-slate-700/30'
+                        }`}
+                      >
+                        <td className="py-2.5 px-4 font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                          <div className="inline-flex items-center justify-center gap-2">
+                            <InstrumentIcon type={inst.type} size="sm" />
+                            <span>{inst.id}</span>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-[11px] text-blue-700 dark:text-blue-300 whitespace-nowrap">
+                          {rawU} → {engU}
+                        </td>
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">{method}</td>
+                        <td className="py-2.5 px-4 font-mono text-[11px] text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                          {zero} {rawU}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                          {coeff || '--'}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                          {calDate || '--'}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
+
+          {/* Pagination Footer */}
+          {filteredInstruments.length > PAGE_SIZE && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-t border-slate-100 dark:border-slate-700/70 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>
+                Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredInstruments.length)} of {filteredInstruments.length}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={safePage === 1}
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed font-medium"
+                >
+                  Prev
+                </button>
+                {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((pg) => (
+                  <button
+                    key={pg}
+                    type="button"
+                    onClick={() => setCurrentPage(pg)}
+                    className={`w-7 h-7 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+                      pg === safePage
+                        ? 'bg-blue-600 text-white shadow-2xs'
+                        : 'border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {pg}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={safePage === totalPages}
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed font-medium"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       <InstrumentationFooterNav
         prevPath="/instrumentation/channel-mapping"
         nextPath="/instrumentation/installation"
-        onSavePreview={handleSavePreview}
-        savedMessage={savedMsg}
       />
     </div>
   );
